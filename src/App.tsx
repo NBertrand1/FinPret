@@ -1,3 +1,4 @@
+import Button from './components/ui/Button'
 import './App.css'
 
 function App() {
@@ -37,14 +38,14 @@ function App() {
               <span className="status-dot" aria-hidden="true" />
               Le projet se prépare pour 2026.
             </p>
-            <button
-              className="start-button"
-              type="button"
+            <Button
+              variant="primary"
+              size="medium"
               disabled
               aria-describedby="start-help"
             >
               Commencer à préparer mon budget
-            </button>
+            </Button>
             <p className="start-help" id="start-help">
               Le parcours de préparation sera disponible prochainement.
             </p>

@@ -121,23 +121,9 @@ h1 span {
   font-weight: 650;
 }
 
-.start-button {
-  min-height: 3.25rem;
+.welcome-copy > .fp-button {
   margin-top: 1.5rem;
-  padding: 0.8rem 1.15rem;
-  border: 0;
-  border-radius: 0.7rem;
-  background: var(--color-deep-blue);
-  color: var(--color-white);
-  font-size: 0.95rem;
-  font-weight: 700;
-  line-height: 1.4;
   text-align: left;
-  cursor: not-allowed;
-}
-
-.start-button:disabled {
-  opacity: 1;
 }
 
 .start-help {

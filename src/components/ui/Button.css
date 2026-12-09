@@ -1,0 +1,91 @@
+.fp-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  border: 0;
+  font-family: inherit;
+  font-weight: var(--font-weight-bold);
+  line-height: var(--line-height-normal);
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease,
+    filter 150ms ease;
+}
+
+.fp-button--primary {
+  background: var(--color-deep-blue);
+  color: var(--color-white);
+}
+
+.fp-button--secondary {
+  border: 1px solid var(--color-deep-blue);
+  background: var(--color-surface-raised);
+  color: var(--color-deep-blue);
+}
+
+.fp-button--ghost {
+  background: transparent;
+  color: var(--color-deep-blue);
+}
+
+.fp-button--small {
+  min-height: 2.5rem;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  font-size: var(--font-size-sm);
+}
+
+.fp-button--medium {
+  min-height: 3.25rem;
+  padding: 0.8rem 1.15rem;
+  border-radius: 0.7rem;
+  font-size: 0.95rem;
+  line-height: 1.4;
+}
+
+.fp-button--large {
+  min-height: 3.5rem;
+  padding: var(--space-3) var(--space-5);
+  border-radius: var(--radius-control);
+  font-size: var(--font-size-base);
+}
+
+.fp-button:focus-visible {
+  outline: var(--focus-width) solid var(--focus-color);
+  outline-offset: var(--focus-offset);
+}
+
+.fp-button:not(:disabled):hover.fp-button--primary {
+  filter: brightness(1.12);
+}
+
+.fp-button:not(:disabled):hover.fp-button--secondary {
+  background: var(--color-cream);
+}
+
+.fp-button:not(:disabled):hover.fp-button--ghost {
+  background: var(--color-cream);
+}
+
+.fp-button:not(:disabled):active.fp-button--primary {
+  filter: brightness(0.88);
+}
+
+.fp-button:not(:disabled):active.fp-button--secondary,
+.fp-button:not(:disabled):active.fp-button--ghost {
+  background: var(--color-information-background);
+}
+
+.fp-button:disabled {
+  cursor: not-allowed;
+}
+
+.fp-button--secondary:disabled,
+.fp-button--ghost:disabled {
+  opacity: 0.55;
+}
