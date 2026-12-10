@@ -100,6 +100,44 @@ describe('validateDatasetRelations', () => {
     expectIssue(validateDatasetRelations(data), 'budgets[1].seasonYear', 'invalid_value')
   })
 
+  it('reports duplicate IDs independently in all collections using normalized IDs', () => {
+    const budget = makeBudget({ seasonYear: 2026 })
+    const secondBudget = { ...makeBudget({ seasonYear: 2027 }), id: budget.id.toUpperCase() as BudgetId }
+    const category = makeCategory()
+    const secondCategory = { ...makeCategory(), id: category.id.toUpperCase() as CategoryId }
+    const expense = makeExpense(budget, category)
+    const secondExpense = { ...makeExpense(budget, category), id: expense.id.toUpperCase() }
+    const data = {
+      budgets: [budget, secondBudget],
+      categories: [category, secondCategory],
+      expenses: [expense, secondExpense],
+    }
+    const before = structuredClone(data)
+
+    const result = validateDatasetRelations(data)
+
+    expect(result.valid).toBe(false)
+    if (!result.valid) {
+      expect(result.issues).toEqual(expect.arrayContaining([
+        expect.objectContaining({ path: 'budgets[1].id', code: 'invalid_value' }),
+        expect.objectContaining({ path: 'categories[1].id', code: 'invalid_value' }),
+        expect.objectContaining({ path: 'expenses[1].id', code: 'invalid_value' }),
+      ]))
+      expect(result.issues).toHaveLength(3)
+    }
+    expect(data).toEqual(before)
+  })
+
+  it('allows the same UUID in different entity collections', () => {
+    const sharedId = createEntityId<'Budget'>()
+    const budget = { ...makeBudget(), id: sharedId }
+    const category = { ...makeCategory(), id: sharedId as unknown as CategoryId }
+    const expense = { ...makeExpense(budget, category), id: sharedId as unknown as Expense['id'] }
+
+    expect(validateDatasetRelations({ budgets: [budget], categories: [category], expenses: [expense] }).valid)
+      .toBe(true)
+  })
+
   it('reports missing allocation categories, expense budgets, and expense categories', () => {
     const category = makeCategory()
     const missingAllocationCategory = createEntityId<'Category'>()

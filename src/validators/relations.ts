@@ -26,6 +26,39 @@ function indexById<T>(items: readonly T[], getId: (item: T) => string): Map<stri
   return new Map(items.map((item) => [normalizeUuid(getId(item)), item]))
 }
 
+function indexByIdKeepingFirst<T>(items: readonly T[], getId: (item: T) => string): Map<string, T> {
+  const index = new Map<string, T>()
+
+  items.forEach((item) => {
+    const normalizedId = normalizeUuid(getId(item))
+    if (!index.has(normalizedId)) index.set(normalizedId, item)
+  })
+
+  return index
+}
+
+function addDuplicateIdIssues<T>(
+  items: readonly T[],
+  getId: (item: T) => string,
+  collection: 'budgets' | 'categories' | 'expenses',
+  results: ValidationResult<unknown>[],
+): void {
+  const seenIds = new Set<string>()
+
+  items.forEach((item, index) => {
+    const normalizedId = normalizeUuid(getId(item))
+    if (seenIds.has(normalizedId)) {
+      addRelationIssue(
+        results,
+        `${collection}[${index}].id`,
+        `L’identifiant de cette entité est déjà utilisé dans la collection ${collection}.`,
+      )
+    } else {
+      seenIds.add(normalizedId)
+    }
+  })
+}
+
 function addRelationIssue(
   results: ValidationResult<unknown>[],
   path: string,
@@ -85,7 +118,10 @@ export function validateDatasetRelations(
 ): ValidationResult<RelationalData> {
   const results: ValidationResult<unknown>[] = []
   const seenSeasonYears = new Set<number>()
-  const categoriesById = indexById(data.categories, (category) => category.id)
+  addDuplicateIdIssues(data.budgets, (budget) => budget.id, 'budgets', results)
+  addDuplicateIdIssues(data.categories, (category) => category.id, 'categories', results)
+  addDuplicateIdIssues(data.expenses, (expense) => expense.id, 'expenses', results)
+  const categoriesById = indexByIdKeepingFirst(data.categories, (category) => category.id)
 
   data.budgets.forEach((budget, budgetIndex) => {
     if (seenSeasonYears.has(budget.seasonYear)) {
@@ -110,7 +146,7 @@ export function validateDatasetRelations(
   })
 
   const expenseContext: IndexedExpenseRelationContext = {
-    budgetsById: indexById(data.budgets, (budget) => budget.id),
+    budgetsById: indexByIdKeepingFirst(data.budgets, (budget) => budget.id),
     categoriesById,
   }
   data.expenses.forEach((expense, expenseIndex) => {
