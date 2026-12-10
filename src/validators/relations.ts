@@ -1,5 +1,6 @@
 import type { Budget, BudgetAllocation } from '../types/budget'
 import type { Category } from '../types/category'
+import type { ChecklistTask } from '../types/checklist-task'
 import type { Expense } from '../types/expense'
 import {
   combineValidationResults,
@@ -189,4 +190,24 @@ export function validateNewAllocationsRelations(
   })
 
   return combineValidationResults(allocations, results)
+}
+
+/** Checks that a newly created task refers only to an existing, active category. */
+export function validateNewChecklistTaskRelations(
+  task: ChecklistTask,
+  categories: readonly Category[],
+): ValidationResult<ChecklistTask> {
+  const results: ValidationResult<unknown>[] = []
+
+  if (task.categoryId !== undefined) {
+    const category = indexById(categories, (item) => item.id).get(normalizeUuid(task.categoryId))
+
+    if (!category) {
+      addRelationIssue(results, 'categoryId', 'La tâche doit référencer une catégorie existante.')
+    } else if (category.archivedAt !== undefined) {
+      addRelationIssue(results, 'categoryId', 'Une nouvelle tâche ne peut pas utiliser une catégorie archivée.')
+    }
+  }
+
+  return combineValidationResults(task, results)
 }

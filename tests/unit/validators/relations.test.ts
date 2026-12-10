@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Budget, BudgetAllocation } from '../../../src/types/budget'
 import type { Category } from '../../../src/types/category'
+import type { ChecklistTask } from '../../../src/types/checklist-task'
 import type { Expense } from '../../../src/types/expense'
 import type { BudgetId, CategoryId } from '../../../src/types/ids'
 import { createEntityId } from '../../../src/types/ids'
@@ -9,6 +10,7 @@ import type { ValidationIssueCode, ValidationResult } from '../../../src/utils/v
 import {
   validateDatasetRelations,
   validateNewAllocationsRelations,
+  validateNewChecklistTaskRelations,
   validateNewExpenseRelations,
   type RelationalData,
 } from '../../../src/validators/relations'
@@ -54,6 +56,18 @@ function makeExpense(
     spentOn: '2026-12-24',
     createdAt: '2026-12-24T12:00:00Z',
     updatedAt: '2026-12-24T12:00:00Z',
+  }
+}
+
+function makeChecklistTask(categoryId?: CategoryId): ChecklistTask {
+  return {
+    id: createEntityId<'ChecklistTask'>(),
+    title: 'Préparer les cadeaux',
+    sortOrder: 0,
+    ...(categoryId === undefined ? {} : { categoryId }),
+    isCompleted: false,
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-01T00:00:00Z',
   }
 }
 
@@ -342,5 +356,42 @@ describe('validateNewAllocationsRelations', () => {
 
     expect(result.valid && result.value).toBe(allocations)
     expect(allocations).toEqual(before)
+  })
+})
+
+describe('validateNewChecklistTaskRelations', () => {
+  it('accepts a new task without a category', () => {
+    const task = makeChecklistTask()
+
+    expect(validateNewChecklistTaskRelations(task, [])).toEqual({ valid: true, value: task })
+  })
+
+  it('accepts a new task linked to an active category', () => {
+    const category = makeCategory()
+    const task = makeChecklistTask(category.id)
+
+    expect(validateNewChecklistTaskRelations(task, [category])).toEqual({ valid: true, value: task })
+  })
+
+  it('rejects a missing or archived category', () => {
+    const missingTask = makeChecklistTask(createEntityId<'Category'>())
+    const archivedCategory = makeCategory(true)
+    const archivedTask = makeChecklistTask(archivedCategory.id)
+
+    expectIssue(validateNewChecklistTaskRelations(missingTask, []), 'categoryId', 'invalid_value')
+    expectIssue(validateNewChecklistTaskRelations(archivedTask, [archivedCategory]), 'categoryId', 'invalid_value')
+  })
+
+  it('matches category IDs case-insensitively and does not mutate task or categories', () => {
+    const category = makeCategory()
+    const task = makeChecklistTask(category.id.toUpperCase() as CategoryId)
+    const taskBefore = structuredClone(task)
+    const categoriesBefore = structuredClone([category])
+
+    const result = validateNewChecklistTaskRelations(task, [category])
+
+    expect(result.valid && result.value).toBe(task)
+    expect(task).toEqual(taskBefore)
+    expect([category]).toEqual(categoriesBefore)
   })
 })

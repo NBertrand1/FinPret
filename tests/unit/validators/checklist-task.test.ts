@@ -62,6 +62,80 @@ describe('validateChecklistTask', () => {
     expectIssue(validateChecklistTask({ ...validTask(), sortOrder: Number.MAX_SAFE_INTEGER + 1 }), 'sortOrder', 'unsafe_integer')
   })
 
+  it('accepts the new optional preparation fields when valid', () => {
+    const task = {
+      ...validTask(),
+      description: 'Acheter le cadeau et préparer son emballage.',
+      categoryId: 'a47ac10b-58cc-4372-a567-0e02b2c3d480',
+      estimatedAmount: { amountMinor: 12_500, currency: 'XAF' },
+    }
+
+    expect(validateChecklistTask(task)).toEqual({ valid: true, value: task })
+  })
+
+  it('validates the optional description and category ID', () => {
+    expectIssue(
+      validateChecklistTask({ ...validTask(), description: 'd'.repeat(501) }),
+      'description',
+      'too_long',
+    )
+    expectIssue(validateChecklistTask({ ...validTask(), description: 42 }), 'description', 'invalid_type')
+    expectIssue(validateChecklistTask({ ...validTask(), categoryId: 'not-an-id' }), 'categoryId', 'invalid_uuid_v4')
+  })
+
+  it('validates the optional estimated amount structure and fields', () => {
+    expectIssue(validateChecklistTask({ ...validTask(), estimatedAmount: null }), 'estimatedAmount', 'invalid_type')
+    expectIssue(
+      validateChecklistTask({ ...validTask(), estimatedAmount: { amountMinor: 0, currency: 'XAF' } }),
+      'estimatedAmount.amountMinor',
+      'below_minimum',
+    )
+    expectIssue(
+      validateChecklistTask({ ...validTask(), estimatedAmount: { amountMinor: -1, currency: 'XAF' } }),
+      'estimatedAmount.amountMinor',
+      'negative_number',
+    )
+    expectIssue(
+      validateChecklistTask({ ...validTask(), estimatedAmount: { amountMinor: 1.5, currency: 'XAF' } }),
+      'estimatedAmount.amountMinor',
+      'fractional_number',
+    )
+    expectIssue(
+      validateChecklistTask({ ...validTask(), estimatedAmount: { amountMinor: Number.MAX_SAFE_INTEGER + 1, currency: 'XAF' } }),
+      'estimatedAmount.amountMinor',
+      'unsafe_integer',
+    )
+    expectIssue(
+      validateChecklistTask({ ...validTask(), estimatedAmount: { amountMinor: 100, currency: 'GBP' } }),
+      'estimatedAmount.currency',
+      'unsupported_currency',
+    )
+  })
+
+  it('aggregates new-field errors and does not mutate the supplied task', () => {
+    const task = {
+      ...validTask(),
+      description: 42,
+      categoryId: 'bad-id',
+      estimatedAmount: { amountMinor: 1.5, currency: 'GBP' },
+    }
+    const before = structuredClone(task)
+
+    const result = validateChecklistTask(task)
+
+    expect(result.valid).toBe(false)
+    if (!result.valid) {
+      expect(result.issues).toEqual(expect.arrayContaining([
+        expect.objectContaining({ path: 'description', code: 'invalid_type' }),
+        expect.objectContaining({ path: 'categoryId', code: 'invalid_uuid_v4' }),
+        expect.objectContaining({ path: 'estimatedAmount.amountMinor', code: 'fractional_number' }),
+        expect.objectContaining({ path: 'estimatedAmount.currency', code: 'unsupported_currency' }),
+      ]))
+      expect(result.issues).toHaveLength(4)
+    }
+    expect(task).toEqual(before)
+  })
+
   it('requires a valid completion timestamp for completed tasks', () => {
     expectIssue(
       validateChecklistTask({ ...validTask(), isCompleted: true }),

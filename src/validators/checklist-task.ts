@@ -3,6 +3,7 @@ import {
   combineValidationResults,
   validationFailure,
   validateCivilDate,
+  validateCurrencyCode,
   validateIsoTimestamp,
   validateSafeInteger,
   validateString,
@@ -56,6 +57,29 @@ export function validateChecklistTask(value: unknown): ValidationResult<Checklis
 
   if ('dueDate' in value) {
     results.push(validateCivilDate(value.dueDate, 'dueDate'))
+  }
+
+  if ('description' in value) {
+    results.push(validateString(value.description, {
+      path: 'description',
+      maxLength: 500,
+    }))
+  }
+
+  if ('categoryId' in value) {
+    results.push(validateUuidV4(value.categoryId, 'categoryId'))
+  }
+
+  if ('estimatedAmount' in value) {
+    if (!isRecord(value.estimatedAmount)) {
+      results.push(invalidStructure('estimatedAmount', 'Le montant estimatif doit être un objet monétaire.'))
+    } else {
+      results.push(validateSafeInteger(value.estimatedAmount.amountMinor, {
+        path: 'estimatedAmount.amountMinor',
+        min: 1,
+      }))
+      results.push(validateCurrencyCode(value.estimatedAmount.currency, 'estimatedAmount.currency'))
+    }
   }
 
   if (typeof value.isCompleted !== 'boolean') {
