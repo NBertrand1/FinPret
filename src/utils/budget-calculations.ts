@@ -15,6 +15,10 @@ export interface CategoryBudgetSummary {
   isOverBudget: boolean
 }
 
+function normalizeUuid(id: string): string {
+  return id.toLowerCase()
+}
+
 function assertValidBudgetTotal(budget: Budget): void {
   assertSameCurrency(budget.total, budget.total)
 
@@ -30,7 +34,10 @@ function getValidatedBudgetExpenses(
   assertValidBudgetTotal(budget)
 
   // Filter first so unrelated budget data is never validated as part of this calculation.
-  const budgetExpenses = expenses.filter((expense) => expense.budgetId === budget.id)
+  const normalizedBudgetId = normalizeUuid(budget.id)
+  const budgetExpenses = expenses.filter(
+    (expense) => normalizeUuid(expense.budgetId) === normalizedBudgetId,
+  )
 
   for (const expense of budgetExpenses) {
     assertSameCurrency(expense.amount, budget.total)
@@ -46,7 +53,7 @@ function getValidatedBudgetExpenses(
 }
 
 function getValidatedAllocations(budget: Budget): BudgetAllocation[] {
-  const categoryIds = new Set<CategoryId>()
+  const categoryIds = new Set<string>()
 
   for (const allocation of budget.allocations) {
     const planned = {
@@ -61,13 +68,14 @@ function getValidatedAllocations(budget: Budget): BudgetAllocation[] {
       )
     }
 
-    if (categoryIds.has(allocation.categoryId)) {
+    const normalizedCategoryId = normalizeUuid(allocation.categoryId)
+    if (categoryIds.has(normalizedCategoryId)) {
       throw new RangeError(
         `Allocation dupliquée pour la catégorie ${allocation.categoryId}.`,
       )
     }
 
-    categoryIds.add(allocation.categoryId)
+    categoryIds.add(normalizedCategoryId)
   }
 
   return budget.allocations
@@ -111,9 +119,10 @@ export function getSpendingByCategory(
   const spending = new Map<CategoryId, Money>()
 
   for (const expense of budgetExpenses) {
-    const categoryTotal = spending.get(expense.categoryId)
+    const categoryId = normalizeUuid(expense.categoryId) as CategoryId
+    const categoryTotal = spending.get(categoryId)
     const currentTotal = categoryTotal ?? subtractMoney(budget.total, budget.total)
-    spending.set(expense.categoryId, addMoney(currentTotal, expense.amount))
+    spending.set(categoryId, addMoney(currentTotal, expense.amount))
   }
 
   return spending
@@ -137,7 +146,8 @@ export function getCategoryBudgetSummaries(
       currency: budget.total.currency,
     }
     const spent =
-      spending.get(allocation.categoryId) ?? subtractMoney(budget.total, budget.total)
+      spending.get(normalizeUuid(allocation.categoryId) as CategoryId) ??
+      subtractMoney(budget.total, budget.total)
     const variance = subtractMoney(planned, spent)
     const isOverBudget = spent.amountMinor > planned.amountMinor
     const overrun = isOverBudget ? subtractMoney(spent, planned) : subtractMoney(planned, planned)

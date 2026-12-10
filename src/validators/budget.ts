@@ -69,11 +69,17 @@ export function validateBudget(value: unknown): ValidationResult<Budget> {
     results.push(invalidStructure('allocations', 'Les allocations doivent être un tableau.'))
   } else {
     const seenCategoryIds = new Set<string>()
-    value.allocations.forEach((allocation: unknown, index: number) => {
+    for (let index = 0; index < value.allocations.length; index += 1) {
       const path = `allocations[${index}]`
+      if (!Object.hasOwn(value.allocations, index)) {
+        results.push(invalidStructure(path, 'Chaque allocation doit être présente.'))
+        continue
+      }
+
+      const allocation: unknown = value.allocations[index]
       if (!isRecord(allocation)) {
         results.push(invalidStructure(path, 'Chaque allocation doit être un objet.'))
-        return
+        continue
       }
 
       const categoryIdResult = validateUuidV4(allocation.categoryId, `${path}.categoryId`)
@@ -95,7 +101,7 @@ export function validateBudget(value: unknown): ValidationResult<Budget> {
           seenCategoryIds.add(normalizedCategoryId)
         }
       }
-    })
+    }
   }
 
   const createdAtResult = validateIsoTimestamp(value.createdAt, 'createdAt')

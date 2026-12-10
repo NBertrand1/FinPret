@@ -53,6 +53,17 @@ describe('validateBudget', () => {
     expectIssue(validateBudget({ ...validBudget(), allocations: 'none' }), 'allocations', 'invalid_type')
   })
 
+  it('rejects a sparse allocations array at the missing item path', () => {
+    const allocations: unknown[] = []
+    allocations.length = 1
+
+    expectIssue(
+      validateBudget({ ...validBudget(), allocations }),
+      'allocations[0]',
+      'invalid_type',
+    )
+  })
+
   it('validates the budget UUID, year bounds, total and currency', () => {
     expectIssue(validateBudget({ ...validBudget(), id: 'bad' }), 'id', 'invalid_uuid_v4')
     expect(validateBudget({ ...validBudget(), seasonYear: 2000 }).valid).toBe(true)

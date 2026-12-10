@@ -68,6 +68,16 @@ describe('budget calculations', () => {
       })
     })
 
+    it('matches a budget UUID regardless of letter case', () => {
+      const budget = makeBudget()
+      const expense = {
+        ...makeExpense(budget, 1_250),
+        budgetId: budget.id.toUpperCase() as Budget['id'],
+      }
+
+      expect(getTotalSpent(budget, [expense])).toEqual({ amountMinor: 1_250, currency: XAF })
+    })
+
     it('returns zero when the budget has no expenses', () => {
       const budget = makeBudget()
 
@@ -198,6 +208,20 @@ describe('budget calculations', () => {
         ]),
       )
     })
+
+    it('groups category UUIDs regardless of letter case under a canonical key', () => {
+      const categoryId = createEntityId<'Category'>()
+      const uppercaseCategoryId = categoryId.toUpperCase() as CategoryId
+      const budget = makeBudget()
+      const expenses = [
+        makeExpense(budget, 1_000, categoryId),
+        makeExpense(budget, 2_000, uppercaseCategoryId),
+      ]
+
+      const result = getSpendingByCategory(budget, expenses)
+
+      expect(result).toEqual(new Map([[categoryId, { amountMinor: 3_000, currency: XAF }]]))
+    })
   })
 
   describe('getCategoryBudgetSummaries', () => {
@@ -272,6 +296,18 @@ describe('budget calculations', () => {
       ])
     })
 
+    it('matches expense and allocation category UUIDs regardless of letter case', () => {
+      const categoryId = createEntityId<'Category'>()
+      const uppercaseCategoryId = categoryId.toUpperCase() as CategoryId
+      const budget = makeBudget(100_000, [makeAllocation(categoryId, 5_000)])
+      const expenses = [makeExpense(budget, 3_000, uppercaseCategoryId)]
+
+      expect(getCategoryBudgetSummaries(budget, expenses)[0]?.spent).toEqual({
+        amountMinor: 3_000,
+        currency: XAF,
+      })
+    })
+
     it('allows planned allocations to exceed the global budget', () => {
       const firstCategory = createEntityId<'Category'>()
       const secondCategory = createEntityId<'Category'>()
@@ -325,6 +361,17 @@ describe('budget calculations', () => {
         expect(error).not.toBeInstanceOf(MoneyError)
         expect(error).toHaveProperty('message', expect.stringContaining(categoryId))
       }
+    })
+
+    it('rejects duplicate allocation UUIDs regardless of letter case', () => {
+      const categoryId = createEntityId<'Category'>()
+      const uppercaseCategoryId = categoryId.toUpperCase() as CategoryId
+      const budget = makeBudget(10_000, [
+        makeAllocation(categoryId, 2_000),
+        makeAllocation(uppercaseCategoryId, 3_000),
+      ])
+
+      expect(() => getCategoryBudgetSummaries(budget, [])).toThrow(RangeError)
     })
   })
 })
