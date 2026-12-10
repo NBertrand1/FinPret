@@ -14,6 +14,7 @@ export type ValidationIssueCode =
   | 'above_maximum'
   | 'unsafe_integer'
   | 'invalid_options'
+  | 'invalid_value'
   | 'invalid_uuid_v4'
   | 'invalid_date'
   | 'invalid_timestamp'
