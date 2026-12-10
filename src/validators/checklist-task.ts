@@ -97,6 +97,13 @@ export function validateChecklistTask(value: unknown): ValidationResult<Checklis
     results.push(completedAtResult)
   }
 
+  const hasDeletedAt = 'deletedAt' in value
+  let deletedAtResult: ValidationResult<string> | undefined
+  if (hasDeletedAt) {
+    deletedAtResult = validateIsoTimestamp(value.deletedAt, 'deletedAt')
+    results.push(deletedAtResult)
+  }
+
   if (value.isCompleted === true && !hasCompletedAt) {
     results.push(validationFailure([{
       path: 'completedAt',
@@ -133,6 +140,33 @@ export function validateChecklistTask(value: unknown): ValidationResult<Checklis
       path: 'completedAt',
       code: 'invalid_value',
       message: 'La fin de la tâche ne peut pas précéder sa création.',
+    }]))
+  }
+
+  if (createdAtResult.valid && deletedAtResult?.valid && isBefore(deletedAtResult.value, createdAtResult.value)) {
+    results.push(validationFailure([{
+      path: 'deletedAt',
+      code: 'invalid_value',
+      message: 'La suppression ne peut pas précéder la création de la tâche.',
+    }]))
+  }
+
+  if (updatedAtResult.valid && deletedAtResult?.valid && isBefore(updatedAtResult.value, deletedAtResult.value)) {
+    results.push(validationFailure([{
+      path: 'deletedAt',
+      code: 'invalid_value',
+      message: 'La suppression ne peut pas être postérieure à la dernière mise à jour.',
+    }]))
+  }
+
+  if (
+    value.isCompleted === true && completedAtResult?.valid && deletedAtResult?.valid &&
+    isBefore(deletedAtResult.value, completedAtResult.value)
+  ) {
+    results.push(validationFailure([{
+      path: 'deletedAt',
+      code: 'invalid_value',
+      message: 'La suppression ne peut pas précéder la fin de la tâche.',
     }]))
   }
 

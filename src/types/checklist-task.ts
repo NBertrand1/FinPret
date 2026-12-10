@@ -12,6 +12,8 @@ export interface ChecklistTask {
   estimatedAmount?: Money
   isCompleted: boolean
   completedAt?: string
+  /** Timestamp for logical deletion; absent on active tasks and legacy records. */
+  deletedAt?: string
   createdAt: string
   updatedAt: string
 }

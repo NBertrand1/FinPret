@@ -194,4 +194,62 @@ describe('validateChecklistTask', () => {
     if (!result.valid) expect(result.issues.length).toBeGreaterThanOrEqual(3)
     expect(input).toEqual(before)
   })
+
+  it('keeps legacy tasks without deletedAt valid', () => {
+    expect(validateChecklistTask(validTask()).valid).toBe(true)
+  })
+
+  it('accepts a valid deletedAt timestamp', () => {
+    const task = { ...validTask(), deletedAt: '2026-01-01T12:00:00Z' }
+
+    expect(validateChecklistTask(task)).toEqual({ valid: true, value: task })
+  })
+
+  it('validates the deletedAt type and timestamp format', () => {
+    expectIssue(validateChecklistTask({ ...validTask(), deletedAt: 42 }), 'deletedAt', 'invalid_type')
+    expectIssue(
+      validateChecklistTask({ ...validTask(), deletedAt: 'not a timestamp' }),
+      'deletedAt',
+      'invalid_timestamp',
+    )
+  })
+
+  it('rejects deletedAt before creation or after the last update', () => {
+    expectIssue(
+      validateChecklistTask({ ...validTask(), deletedAt: '2025-12-31T23:59:59Z' }),
+      'deletedAt',
+      'invalid_value',
+    )
+    expectIssue(
+      validateChecklistTask({ ...validTask(), deletedAt: '2026-01-03T00:00:00Z' }),
+      'deletedAt',
+      'invalid_value',
+    )
+  })
+
+  it('allows deletedAt equal to creation or last update', () => {
+    expect(validateChecklistTask({ ...validTask(), deletedAt: createdAt }).valid).toBe(true)
+    expect(validateChecklistTask({ ...validTask(), deletedAt: updatedAt }).valid).toBe(true)
+  })
+
+  it('does not allow deletion before completion and allows equal timestamps', () => {
+    const completedAt = '2026-01-01T12:00:00Z'
+    const completedTask = { ...validTask(), isCompleted: true, completedAt }
+
+    expectIssue(
+      validateChecklistTask({ ...completedTask, deletedAt: '2026-01-01T11:59:59Z' }),
+      'deletedAt',
+      'invalid_value',
+    )
+    expect(validateChecklistTask({ ...completedTask, deletedAt: completedAt }).valid).toBe(true)
+  })
+
+  it('does not mutate the task when validating deletedAt', () => {
+    const task = { ...validTask(), deletedAt: '2026-01-01T12:00:00Z' }
+    const before = structuredClone(task)
+
+    validateChecklistTask(task)
+
+    expect(task).toEqual(before)
+  })
 })
