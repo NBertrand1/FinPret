@@ -1,0 +1,187 @@
+// @vitest-environment jsdom
+
+import { StrictMode, type PropsWithChildren } from 'react'
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Budget } from '../../../../src/types/budget'
+import type { Settings } from '../../../../src/types/settings'
+import { createEntityId } from '../../../../src/types/ids'
+import { parseCurrencyCode } from '../../../../src/utils/currency'
+import type { ApplicationInitializationResult } from '../../../../src/app/initialization/initialize-application'
+import { appComposition } from '../../../../src/app/composition'
+import { useApplicationBootstrap } from '../../../../src/app/initialization/use-application-bootstrap'
+
+const { initializeApplicationMock } = vi.hoisted(() => ({
+  initializeApplicationMock: vi.fn(),
+}))
+
+vi.mock('../../../../src/app/initialization/initialize-application', () => ({
+  initializeApplication: initializeApplicationMock,
+}))
+
+const timestamp = '2026-01-01T00:00:00Z'
+const currentYear = new Date().getFullYear()
+
+function makeSettings(): Settings {
+  return {
+    id: 'app',
+    currency: parseCurrencyCode('XAF'),
+    locale: 'fr-CM',
+    updatedAt: timestamp,
+  }
+}
+
+function makeBudget(seasonYear: number): Budget {
+  return {
+    id: createEntityId<'Budget'>(),
+    seasonYear,
+    total: { amountMinor: 50_000, currency: parseCurrencyCode('XAF') },
+    allocations: [],
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  }
+}
+
+const terminalResults: ApplicationInitializationResult[] = [
+  {
+    status: 'onboardingRequired',
+    settings: undefined,
+    currentYear,
+    budgetAvailability: {
+      currentYearBudget: undefined,
+      otherBudgets: [],
+      hasAnyBudget: false,
+    },
+  },
+  {
+    status: 'setupIncomplete',
+    reason: 'budgetMissing',
+    settings: makeSettings(),
+    currentYear,
+    budgetAvailability: {
+      currentYearBudget: undefined,
+      otherBudgets: [],
+      hasAnyBudget: false,
+    },
+  },
+  {
+    status: 'ready',
+    settings: makeSettings(),
+    currentYear,
+    budgetAvailability: {
+      currentYearBudget: makeBudget(currentYear),
+      otherBudgets: [],
+      hasAnyBudget: true,
+    },
+  },
+  {
+    status: 'invalidData',
+    issues: [{ path: 'locale', code: 'invalid_locale', message: 'Locale invalide.' }],
+    currentYear,
+    budgetAvailability: {
+      currentYearBudget: undefined,
+      otherBudgets: [],
+      hasAnyBudget: false,
+    },
+  },
+  {
+    status: 'error',
+    source: 'settings',
+    message: 'Les paramètres enregistrés n’ont pas pu être lus. Vous pouvez réessayer.',
+    currentYear,
+    budgetAvailability: undefined,
+  },
+]
+
+function deferred<T>() {
+  let resolvePromise: (value: T) => void = () => {
+    throw new Error('La promesse différée n’a pas été initialisée.')
+  }
+  const promise = new Promise<T>((resolve) => {
+    resolvePromise = resolve
+  })
+
+  return { promise, resolve: resolvePromise }
+}
+
+function StrictWrapper({ children }: PropsWithChildren) {
+  return <StrictMode>{children}</StrictMode>
+}
+
+describe('useApplicationBootstrap', () => {
+  beforeEach(() => {
+    initializeApplicationMock.mockReset()
+  })
+
+  afterEach(() => {
+    cleanup()
+  })
+
+  it('commence en loading et appelle l’initialiseur avec la composition existante', () => {
+    const pending = deferred<ApplicationInitializationResult>()
+    initializeApplicationMock.mockReturnValue(pending.promise)
+
+    const { result } = renderHook(() => useApplicationBootstrap())
+
+    expect(result.current).toEqual({ status: 'loading' })
+    expect(initializeApplicationMock).toHaveBeenCalledTimes(1)
+    expect(initializeApplicationMock).toHaveBeenCalledWith(
+      appComposition.settingsRepository,
+      appComposition.services.budget,
+    )
+  })
+
+  it.each(terminalResults)('adopte le résultat $status sans le transformer', async (expected) => {
+    initializeApplicationMock.mockResolvedValue(expected)
+
+    const { result } = renderHook(() => useApplicationBootstrap())
+
+    await waitFor(() => expect(result.current).toEqual(expected))
+  })
+
+  it('masque les détails d’une exception inattendue', async () => {
+    initializeApplicationMock.mockRejectedValue(new Error('détail technique privé'))
+
+    const { result } = renderHook(() => useApplicationBootstrap())
+
+    await waitFor(() => expect(result.current.status).toBe('error'))
+    expect(result.current).toMatchObject({
+      source: 'bootstrap',
+      message: 'FinPrêt n’a pas pu démarrer. Réessayez plus tard.',
+    })
+    expect(JSON.stringify(result.current)).not.toContain('détail technique privé')
+  })
+
+  it('ignore le résultat d’un effet démonté', async () => {
+    const pending = deferred<ApplicationInitializationResult>()
+    initializeApplicationMock.mockReturnValue(pending.promise)
+
+    const { result, unmount } = renderHook(() => useApplicationBootstrap())
+    expect(result.current).toEqual({ status: 'loading' })
+
+    unmount()
+    await act(async () => {
+      const onboardingResult = terminalResults.find(
+        (candidate) => candidate.status === 'onboardingRequired',
+      )
+      if (!onboardingResult) throw new Error('Résultat onboarding absent du jeu de tests.')
+      pending.resolve(onboardingResult)
+      await pending.promise
+    })
+
+    expect(result.current).toEqual({ status: 'loading' })
+  })
+
+  it('termine son initialisation correctement sous StrictMode', async () => {
+    const readyResult = terminalResults.find((candidate) => candidate.status === 'ready')
+    if (!readyResult) throw new Error('Résultat ready absent du jeu de tests.')
+    initializeApplicationMock.mockResolvedValue(readyResult)
+
+    const { result } = renderHook(() => useApplicationBootstrap(), {
+      wrapper: StrictWrapper,
+    })
+
+    await waitFor(() => expect(result.current).toEqual(readyResult))
+    expect(initializeApplicationMock).toHaveBeenCalled()
+  })
+})

@@ -240,6 +240,51 @@ h1 span {
   font-weight: 700;
 }
 
+.bootstrap-page {
+  display: flex;
+  min-height: 100vh;
+  flex-direction: column;
+}
+
+.bootstrap-main {
+  display: grid;
+  width: min(100% - 2.5rem, 70rem);
+  margin-inline: auto;
+  padding-block: var(--space-8);
+  align-items: center;
+}
+
+.bootstrap-panel {
+  width: min(100%, 42rem);
+  margin-inline: auto;
+  padding: var(--space-6);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-subtle);
+}
+
+.bootstrap-panel h1 {
+  max-width: none;
+  font-size: clamp(1.75rem, 6vw, 2.5rem);
+  letter-spacing: -0.04em;
+  line-height: var(--line-height-tight);
+}
+
+.bootstrap-panel p {
+  margin: var(--space-4) 0 0;
+  color: var(--color-text-secondary);
+  line-height: var(--line-height-relaxed);
+}
+
+.bootstrap-panel--error {
+  border-color: var(--color-error-text);
+}
+
+.bootstrap-panel--error h1 {
+  color: var(--color-error-text);
+}
+
 :focus-visible {
   outline: 3px solid var(--color-deep-blue);
   outline-offset: 4px;
