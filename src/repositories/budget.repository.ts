@@ -1,4 +1,5 @@
 import type { Budget } from '../types/budget'
+import type { Expense } from '../types/expense'
 import type { BudgetId } from '../types/ids'
 import { db } from '../db/database'
 import { validateBudget } from '../validators/budget'
@@ -17,6 +18,11 @@ function normalizeUuid(id: string): string {
 function invalidValue(path: string, message: string): ValidationResult<Budget> {
   const issue: ValidationIssue = { path, code: 'invalid_value', message }
   return validationFailure([issue])
+}
+
+export interface BudgetWithExpenses {
+  budget: Budget
+  expenses: Expense[]
 }
 
 async function findBudgetById(id: BudgetId): Promise<Budget | undefined> {
@@ -39,6 +45,16 @@ export class BudgetRepository {
 
   getBySeasonYear(year: number): Promise<Budget | undefined> {
     return db.budgets.where('seasonYear').equals(year).first()
+  }
+
+  getWithExpenses(id: BudgetId): Promise<BudgetWithExpenses | undefined> {
+    return db.transaction('r', [db.budgets, db.expenses], async () => {
+      const budget = await findBudgetById(id)
+      if (!budget) return undefined
+
+      const expenses = await db.expenses.where('budgetId').equalsIgnoreCase(budget.id).toArray()
+      return { budget, expenses }
+    })
   }
 
   create(budget: Budget): Promise<ValidationResult<Budget>> {

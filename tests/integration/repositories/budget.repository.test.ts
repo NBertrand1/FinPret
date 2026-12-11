@@ -118,6 +118,35 @@ describe('BudgetRepository avec IndexedDB simulé', () => {
     await expect(repository.getBySeasonYear(2029)).resolves.toBeUndefined()
   })
 
+  it('retourne le budget et uniquement ses dépenses dans une lecture insensible à la casse', async () => {
+    const budgetId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' as Budget['id']
+    const budget = makeBudget({ id: budgetId })
+    const otherBudget = makeBudget({ seasonYear: 2027 })
+    const category = makeCategory()
+    const exactExpense = makeExpense(budget, category)
+    const differentlyCasedExpense = {
+      ...makeExpense(budget, category),
+      budgetId: budgetId.toUpperCase() as Expense['budgetId'],
+    }
+    const otherExpense = makeExpense(otherBudget, category)
+    await db.budgets.bulkAdd([budget, otherBudget])
+    await db.expenses.bulkAdd([exactExpense, differentlyCasedExpense, otherExpense])
+    const budgetsBefore = await db.budgets.toArray()
+    const expensesBefore = await db.expenses.toArray()
+
+    const result = await repository.getWithExpenses(budgetId.toUpperCase() as Budget['id'])
+
+    expect(result?.budget).toEqual(budget)
+    expect(result?.expenses).toHaveLength(2)
+    expect(result?.expenses).toEqual(expect.arrayContaining([exactExpense, differentlyCasedExpense]))
+    await expect(db.budgets.toArray()).resolves.toEqual(budgetsBefore)
+    await expect(db.expenses.toArray()).resolves.toEqual(expensesBefore)
+  })
+
+  it('retourne undefined si le budget demandé est absent', async () => {
+    await expect(repository.getWithExpenses(createEntityId<'Budget'>())).resolves.toBeUndefined()
+  })
+
   it('crée un budget valide avec une allocation vers une catégorie active', async () => {
     const category = makeCategory()
     await db.categories.add(category)
