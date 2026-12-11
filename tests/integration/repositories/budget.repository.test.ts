@@ -128,9 +128,10 @@ describe('BudgetRepository avec IndexedDB simulé', () => {
       ...makeExpense(budget, category),
       budgetId: budgetId.toUpperCase() as Expense['budgetId'],
     }
+    const deletedExpense = { ...makeExpense(budget, category), deletedAt: updatedAt }
     const otherExpense = makeExpense(otherBudget, category)
     await db.budgets.bulkAdd([budget, otherBudget])
-    await db.expenses.bulkAdd([exactExpense, differentlyCasedExpense, otherExpense])
+    await db.expenses.bulkAdd([exactExpense, differentlyCasedExpense, deletedExpense, otherExpense])
     const budgetsBefore = await db.budgets.toArray()
     const expensesBefore = await db.expenses.toArray()
 
@@ -139,6 +140,7 @@ describe('BudgetRepository avec IndexedDB simulé', () => {
     expect(result?.budget).toEqual(budget)
     expect(result?.expenses).toHaveLength(2)
     expect(result?.expenses).toEqual(expect.arrayContaining([exactExpense, differentlyCasedExpense]))
+    expect(result?.expenses).not.toContainEqual(deletedExpense)
     await expect(db.budgets.toArray()).resolves.toEqual(budgetsBefore)
     await expect(db.expenses.toArray()).resolves.toEqual(expensesBefore)
   })
@@ -465,5 +467,27 @@ describe('BudgetRepository avec IndexedDB simulé', () => {
 
     await expect(repository.update(budget.id, updated)).resolves.toEqual({ valid: true, value: updated })
     await expect(db.budgets.get(budget.id)).resolves.toEqual(updated)
+  })
+
+  it('refuse le changement de devise lorsqu’une dépense supprimée référence le budget', async () => {
+    const category = makeCategory()
+    const budget = makeBudget()
+    const deletedExpense = { ...makeExpense(budget, category), deletedAt: updatedAt }
+    await db.transaction('rw', [db.categories, db.budgets, db.expenses], async () => {
+      await db.categories.add(category)
+      await db.budgets.add(budget)
+      await db.expenses.add(deletedExpense)
+    })
+    const attempted = {
+      ...budget,
+      total: { ...budget.total, currency: parseCurrencyCode('EUR') },
+      updatedAt: '2026-01-03T00:00:00Z',
+    }
+
+    const result = await repository.update(budget.id, attempted)
+
+    expect(result).toEqual({ valid: false, issues: [expect.objectContaining({ path: 'total.currency', code: 'invalid_value' })] })
+    await expect(db.budgets.get(budget.id)).resolves.toEqual(budget)
+    await expect(db.expenses.get(deletedExpense.id)).resolves.toEqual(deletedExpense)
   })
 })

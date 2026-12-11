@@ -10,6 +10,8 @@ export interface Expense {
   /** Local calendar date in YYYY-MM-DD form. */
   spentOn: string
   description?: string
+  /** Timestamp for logical deletion; absent on active and legacy expenses. */
+  deletedAt?: string
   createdAt: string
   updatedAt: string
 }

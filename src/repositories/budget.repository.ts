@@ -52,7 +52,8 @@ export class BudgetRepository {
       const budget = await findBudgetById(id)
       if (!budget) return undefined
 
-      const expenses = await db.expenses.where('budgetId').equalsIgnoreCase(budget.id).toArray()
+      const expenses = (await db.expenses.where('budgetId').equalsIgnoreCase(budget.id).toArray())
+        .filter((expense) => !Object.hasOwn(expense, 'deletedAt'))
       return { budget, expenses }
     })
   }

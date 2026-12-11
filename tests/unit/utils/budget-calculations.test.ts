@@ -145,6 +145,39 @@ describe('budget calculations', () => {
       })
     })
 
+    it('excludes logically deleted expenses before validating their amounts', () => {
+      const budget = makeBudget()
+      const deleted = {
+        ...makeExpense(budget, 1.5),
+        amount: { amountMinor: 1.5, currency: XAF },
+        deletedAt: '2026-12-25T00:00:00Z',
+      }
+
+      expect(getTotalSpent(budget, [deleted])).toEqual({ amountMinor: 0, currency: XAF })
+      expect(getRemainingBudget(budget, [deleted])).toEqual({ amountMinor: 100_000, currency: XAF })
+      expect(getConsumptionBasisPoints(budget, [deleted])).toBe(0n)
+      expect(getSpendingByCategory(budget, [deleted])).toEqual(new Map())
+      expect(getCategoryBudgetSummaries(budget, [deleted])).toEqual([])
+    })
+
+    it('excludes a deleted expense from an allocated category summary', () => {
+      const categoryId = createEntityId<'Category'>()
+      const budget = makeBudget(100_000, [makeAllocation(categoryId, 5_000)])
+      const deleted = {
+        ...makeExpense(budget, 3_000, categoryId),
+        deletedAt: '2026-12-25T00:00:00Z',
+      }
+
+      expect(getCategoryBudgetSummaries(budget, [deleted])).toEqual([{
+        categoryId,
+        planned: { amountMinor: 5_000, currency: XAF },
+        spent: { amountMinor: 0, currency: XAF },
+        variance: { amountMinor: 5_000, currency: XAF },
+        overrun: { amountMinor: 0, currency: XAF },
+        isOverBudget: false,
+      }])
+    })
+
     it('returns a zero remaining balance when spending equals the budget', () => {
       const budget = makeBudget(10_000)
       const expenses = [makeExpense(budget, 10_000)]

@@ -113,23 +113,27 @@ describe('ExpenseRepository avec IndexedDB simulé', () => {
   })
 
   describe('lectures', () => {
-    it('retourne toutes les dépenses', async () => {
+    it('retourne uniquement les dépenses actives', async () => {
       const budget = makeBudget()
       const category = makeCategory()
       const first = makeExpense(budget, category)
       const second = makeExpense(budget, category, { spentOn: '2026-12-25' })
-      await db.expenses.bulkAdd([first, second])
+      const deleted = makeExpense(budget, category, { deletedAt: updatedAt })
+      await db.expenses.bulkAdd([first, second, deleted])
 
-      await expect(repository.getAll()).resolves.toEqual(expect.arrayContaining([first, second]))
+      const activeExpenses = await repository.getAll()
+      expect(activeExpenses.map((expense) => expense.id).sort()).toEqual([first.id, second.id].sort())
     })
 
     it('retourne une dépense par ID et undefined si elle est absente', async () => {
       const budget = makeBudget()
       const category = makeCategory()
       const expense = makeExpense(budget, category)
-      await db.expenses.add(expense)
+      const deleted = makeExpense(budget, category, { deletedAt: updatedAt })
+      await db.expenses.bulkAdd([expense, deleted])
 
       await expect(repository.getById(expense.id)).resolves.toEqual(expense)
+      await expect(repository.getById(deleted.id)).resolves.toBeUndefined()
       await expect(repository.getById(createEntityId<'Expense'>())).resolves.toBeUndefined()
     })
 
@@ -144,26 +148,28 @@ describe('ExpenseRepository avec IndexedDB simulé', () => {
       await expect(repository.getById(id.toUpperCase() as Expense['id'])).resolves.toEqual(expense)
     })
 
-    it('filtre par budget sans distinction de casse et renvoie un tableau vide si absent', async () => {
+    it('filtre par budget les dépenses actives sans distinction de casse', async () => {
       const firstBudget = makeBudget()
       const otherBudget = makeBudget({ seasonYear: 2027 })
       const category = makeCategory()
       const first = makeExpense(firstBudget, category)
       const other = makeExpense(otherBudget, category)
-      await db.expenses.bulkAdd([first, other])
+      const deleted = makeExpense(firstBudget, category, { deletedAt: updatedAt })
+      await db.expenses.bulkAdd([first, other, deleted])
 
       await expect(repository.getByBudgetId(firstBudget.id.toUpperCase() as BudgetId))
         .resolves.toEqual([first])
       await expect(repository.getByBudgetId(createEntityId<'Budget'>())).resolves.toEqual([])
     })
 
-    it('filtre par catégorie sans distinction de casse et renvoie un tableau vide si absente', async () => {
+    it('filtre par catégorie les dépenses actives sans distinction de casse', async () => {
       const budget = makeBudget()
       const firstCategory = makeCategory()
       const otherCategory = makeCategory({ name: 'Repas' })
       const first = makeExpense(budget, firstCategory)
       const other = makeExpense(budget, otherCategory)
-      await db.expenses.bulkAdd([first, other])
+      const deleted = makeExpense(budget, firstCategory, { deletedAt: updatedAt })
+      await db.expenses.bulkAdd([first, other, deleted])
 
       await expect(repository.getByCategoryId(firstCategory.id.toUpperCase() as CategoryId))
         .resolves.toEqual([first])
@@ -174,6 +180,17 @@ describe('ExpenseRepository avec IndexedDB simulé', () => {
       await expect(repository.getAll()).resolves.toEqual([])
       await expect(repository.getByBudgetId(createEntityId<'Budget'>())).resolves.toEqual([])
       await expect(repository.getByCategoryId(createEntityId<'Category'>())).resolves.toEqual([])
+    })
+
+    it('retourne les dépenses supprimées avec un timestamp valide sans exposer les lignes corrompues', async () => {
+      const budget = makeBudget()
+      const category = makeCategory()
+      const active = makeExpense(budget, category)
+      const deleted = makeExpense(budget, category, { deletedAt: updatedAt })
+      const corrupted = makeExpense(budget, category, { deletedAt: 'invalid' })
+      await db.expenses.bulkAdd([active, deleted, corrupted])
+
+      await expect(repository.getDeleted()).resolves.toEqual([deleted])
     })
   })
 
@@ -197,6 +214,45 @@ describe('ExpenseRepository avec IndexedDB simulé', () => {
       await persistContext(budget, category)
 
       expectIssue(await repository.create(expense), 'amount.amountMinor', 'fractional_number')
+      expect(await db.expenses.count()).toBe(0)
+    })
+
+    it('refuse une propriété propre deletedAt même si elle vaut undefined', async () => {
+      const budget = makeBudget()
+      const category = makeCategory()
+      const expense = makeExpense(budget, category)
+      Object.defineProperty(expense, 'deletedAt', { configurable: true, enumerable: true, value: undefined })
+      await persistContext(budget, category)
+
+      expectIssue(await repository.create(expense), 'deletedAt', 'invalid_type')
+      expect(await db.expenses.count()).toBe(0)
+    })
+
+    it('refuse null avec un résultat structuré sans modifier les données persistées', async () => {
+      const budget = makeBudget()
+      const category = makeCategory()
+      const existing = makeExpense(budget, category)
+      await persistContext(budget, category)
+      await db.expenses.add(existing)
+      const budgetsBefore = await db.budgets.toArray()
+      const categoriesBefore = await db.categories.toArray()
+      const expensesBefore = await db.expenses.toArray()
+
+      const result = await repository.create(null as unknown as Expense)
+
+      expectIssue(result, '', 'invalid_type')
+      await expect(db.budgets.toArray()).resolves.toEqual(budgetsBefore)
+      await expect(db.categories.toArray()).resolves.toEqual(categoriesBefore)
+      await expect(db.expenses.toArray()).resolves.toEqual(expensesBefore)
+    })
+
+    it('refuse une création avec un deletedAt valide', async () => {
+      const budget = makeBudget()
+      const category = makeCategory()
+      const expense = makeExpense(budget, category, { deletedAt: updatedAt })
+      await persistContext(budget, category)
+
+      expectIssue(await repository.create(expense), 'deletedAt', 'invalid_value')
       expect(await db.expenses.count()).toBe(0)
     })
 
@@ -493,6 +549,233 @@ describe('ExpenseRepository avec IndexedDB simulé', () => {
       await expect(db.expenses.get(unrelated.id)).resolves.toEqual(unrelated)
       await expect(db.budgets.get(budget.id)).resolves.toEqual(budget)
       await expect(db.categories.get(category.id)).resolves.toEqual(category)
+    })
+
+    it('refuse de modifier une dépense supprimée et préserve son enregistrement', async () => {
+      const budget = makeBudget()
+      const category = makeCategory()
+      const deleted = makeExpense(budget, category, { deletedAt: updatedAt })
+      await persistContext(budget, category)
+      await db.expenses.add(deleted)
+
+      expectIssue(
+        await repository.update(deleted.id, { ...deleted, amount: { amountMinor: 9_000, currency: XAF } }),
+        'deletedAt',
+        'invalid_value',
+      )
+      await expect(db.expenses.get(deleted.id)).resolves.toEqual(deleted)
+    })
+
+    it('refuse de modifier directement deletedAt sur une dépense active', async () => {
+      const budget = makeBudget()
+      const category = makeCategory()
+      const active = makeExpense(budget, category)
+      await persistContext(budget, category)
+      await db.expenses.add(active)
+      const attempted = { ...active, deletedAt: '2026-01-03T00:00:00Z' }
+
+      expectIssue(await repository.update(active.id, attempted), 'deletedAt', 'invalid_value')
+      await expect(db.expenses.get(active.id)).resolves.toEqual(active)
+    })
+
+    it('retourne une erreur structurée pour null sans modifier les données persistées', async () => {
+      const budget = makeBudget()
+      const category = makeCategory()
+      const existing = makeExpense(budget, category)
+      await persistContext(budget, category)
+      await db.expenses.add(existing)
+      const budgetsBefore = await db.budgets.toArray()
+      const categoriesBefore = await db.categories.toArray()
+      const expensesBefore = await db.expenses.toArray()
+
+      const result = await repository.update(existing.id, null as unknown as Expense)
+
+      expectIssue(result, '', 'invalid_type')
+      await expect(db.budgets.toArray()).resolves.toEqual(budgetsBefore)
+      await expect(db.categories.toArray()).resolves.toEqual(categoriesBefore)
+      await expect(db.expenses.toArray()).resolves.toEqual(expensesBefore)
+    })
+  })
+
+  describe('suppression logique et restauration', () => {
+    it('supprime logiquement une dépense en préservant ses autres champs', async () => {
+      const budget = makeBudget()
+      const category = makeCategory()
+      const expense = makeExpense(budget, category, { description: 'Cadeau acheté' })
+      await persistContext(budget, category)
+      await db.expenses.add(expense)
+      const budgetsBefore = await db.budgets.toArray()
+      const categoriesBefore = await db.categories.toArray()
+      const timestamp = '2026-01-03T00:00:00Z'
+
+      const result = await repository.delete(expense.id, timestamp)
+      const expected = { ...expense, deletedAt: timestamp, updatedAt: timestamp }
+      expect(result).toEqual({ valid: true, value: expected })
+      await expect(db.expenses.get(expense.id)).resolves.toEqual(expected)
+      await expect(repository.getAll()).resolves.toEqual([])
+      await expect(db.budgets.toArray()).resolves.toEqual(budgetsBefore)
+      await expect(db.categories.toArray()).resolves.toEqual(categoriesBefore)
+    })
+
+    it('supprime avec un UUID de casse différente en conservant la clé canonique', async () => {
+      const budget = makeBudget()
+      const category = makeCategory()
+      const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' as Expense['id']
+      const expense = makeExpense(budget, category, { id })
+      await persistContext(budget, category)
+      await db.expenses.add(expense)
+      const timestamp = '2026-01-03T00:00:00Z'
+      const uppercaseId = id.toUpperCase() as Expense['id']
+
+      const result = await repository.delete(uppercaseId, timestamp)
+      const expected = { ...expense, deletedAt: timestamp, updatedAt: timestamp }
+
+      expect(result).toEqual({ valid: true, value: expected })
+      await expect(db.expenses.get(id)).resolves.toEqual(expected)
+      await expect(db.expenses.get(uppercaseId)).resolves.toBeUndefined()
+      expect(await db.expenses.count()).toBe(1)
+    })
+
+    it('retourne une erreur si la dépense à supprimer est absente', async () => {
+      expectIssue(await repository.delete(createEntityId<'Expense'>(), updatedAt), 'id', 'invalid_value')
+      expect(await db.expenses.count()).toBe(0)
+    })
+
+    it('rend la suppression idempotente sans modifier le timestamp existant', async () => {
+      const budget = makeBudget()
+      const category = makeCategory()
+      const deleted = makeExpense(budget, category, { deletedAt: updatedAt })
+      await db.expenses.add(deleted)
+
+      await expect(repository.delete(deleted.id, '2026-01-03T00:00:00Z'))
+        .resolves.toEqual({ valid: true, value: deleted })
+      await expect(db.expenses.get(deleted.id)).resolves.toEqual(deleted)
+    })
+
+    it('restaure une dépense en retirant deletedAt et préservant les autres champs', async () => {
+      const budget = makeBudget()
+      const category = makeCategory()
+      const deleted = makeExpense(budget, category, { description: 'Historique conservé', deletedAt: updatedAt })
+      await persistContext(budget, category)
+      await db.expenses.add(deleted)
+      const budgetsBefore = await db.budgets.toArray()
+      const categoriesBefore = await db.categories.toArray()
+      const timestamp = '2026-01-03T00:00:00Z'
+
+      const result = await repository.restore(deleted.id, timestamp)
+      const expected = { ...deleted, updatedAt: timestamp }
+      delete expected.deletedAt
+      expect(result).toEqual({ valid: true, value: expected })
+      await expect(db.expenses.get(deleted.id)).resolves.toEqual(expected)
+      expect(await db.expenses.get(deleted.id).then((stored) => stored && Object.hasOwn(stored, 'deletedAt'))).toBe(false)
+      await expect(db.budgets.toArray()).resolves.toEqual(budgetsBefore)
+      await expect(db.categories.toArray()).resolves.toEqual(categoriesBefore)
+    })
+
+    it('restaure avec un UUID de casse différente en conservant la clé canonique', async () => {
+      const budget = makeBudget()
+      const category = makeCategory()
+      const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' as Expense['id']
+      const deleted = makeExpense(budget, category, { id, deletedAt: updatedAt })
+      await persistContext(budget, category)
+      await db.expenses.add(deleted)
+      const uppercaseId = id.toUpperCase() as Expense['id']
+      const timestamp = '2026-01-03T00:00:00Z'
+
+      const result = await repository.restore(uppercaseId, timestamp)
+      const expected = { ...deleted, updatedAt: timestamp }
+      delete expected.deletedAt
+
+      expect(result).toEqual({ valid: true, value: expected })
+      await expect(db.expenses.get(id)).resolves.toEqual(expected)
+      await expect(db.expenses.get(uppercaseId)).resolves.toBeUndefined()
+      expect(await db.expenses.count()).toBe(1)
+    })
+
+    it('retourne une erreur si la dépense à restaurer est absente', async () => {
+      expectIssue(await repository.restore(createEntityId<'Expense'>(), updatedAt), 'id', 'invalid_value')
+      expect(await db.expenses.count()).toBe(0)
+    })
+
+    it('rend la restauration idempotente pour une dépense déjà active', async () => {
+      const budget = makeBudget()
+      const category = makeCategory()
+      const expense = makeExpense(budget, category)
+      await db.expenses.add(expense)
+
+      await expect(repository.restore(expense.id, '2026-01-03T00:00:00Z'))
+        .resolves.toEqual({ valid: true, value: expense })
+      await expect(db.expenses.get(expense.id)).resolves.toEqual(expense)
+    })
+
+    it('refuse les timestamps invalides ou antérieurs à updatedAt sans écriture', async () => {
+      const budget = makeBudget()
+      const category = makeCategory()
+      const expense = makeExpense(budget, category)
+      await db.expenses.add(expense)
+
+      expectIssue(await repository.delete(expense.id, 'invalid'), 'timestamp', 'invalid_timestamp')
+      expectIssue(await repository.delete(expense.id, createdAt), 'timestamp', 'invalid_value')
+      await expect(db.expenses.get(expense.id)).resolves.toEqual(expense)
+    })
+
+    it('refuse une restauration avec un timestamp invalide ou antérieur à updatedAt', async () => {
+      const budget = makeBudget()
+      const category = makeCategory()
+      const deleted = makeExpense(budget, category, { deletedAt: updatedAt })
+      await db.expenses.add(deleted)
+
+      expectIssue(await repository.restore(deleted.id, 'invalid'), 'timestamp', 'invalid_timestamp')
+      expectIssue(await repository.restore(deleted.id, createdAt), 'timestamp', 'invalid_value')
+      await expect(db.expenses.get(deleted.id)).resolves.toEqual(deleted)
+    })
+  })
+
+  describe('suppression définitive', () => {
+    it('supprime physiquement uniquement une dépense supprimée valide', async () => {
+      const budget = makeBudget()
+      const category = makeCategory()
+      const deleted = makeExpense(budget, category, { deletedAt: updatedAt })
+      await db.expenses.add(deleted)
+
+      await expect(repository.permanentlyDelete(deleted.id))
+        .resolves.toEqual({ valid: true, value: deleted })
+      await expect(db.expenses.get(deleted.id)).resolves.toBeUndefined()
+    })
+
+    it('supprime avec un UUID de casse différente en utilisant la clé canonique stockée', async () => {
+      const budget = makeBudget()
+      const category = makeCategory()
+      const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' as Expense['id']
+      const deleted = makeExpense(budget, category, { id, deletedAt: updatedAt })
+      await db.expenses.add(deleted)
+
+      await expect(repository.permanentlyDelete(id.toUpperCase() as Expense['id']))
+        .resolves.toEqual({ valid: true, value: deleted })
+      await expect(db.expenses.get(id)).resolves.toBeUndefined()
+      expect(await db.expenses.count()).toBe(0)
+    })
+
+    it('refuse la suppression définitive d’une dépense active ou absente', async () => {
+      const budget = makeBudget()
+      const category = makeCategory()
+      const active = makeExpense(budget, category)
+      await db.expenses.add(active)
+
+      expectIssue(await repository.permanentlyDelete(active.id), 'deletedAt', 'invalid_value')
+      expectIssue(await repository.permanentlyDelete(createEntityId<'Expense'>()), 'id', 'invalid_value')
+      await expect(db.expenses.get(active.id)).resolves.toEqual(active)
+    })
+
+    it('refuse une ligne supprimée corrompue sans la supprimer', async () => {
+      const budget = makeBudget()
+      const category = makeCategory()
+      const corrupted = makeExpense(budget, category)
+      Object.defineProperty(corrupted, 'deletedAt', { configurable: true, enumerable: true, value: undefined })
+      await db.expenses.add(corrupted)
+
+      expectIssue(await repository.permanentlyDelete(corrupted.id), 'deletedAt', 'invalid_type')
+      await expect(db.expenses.get(corrupted.id)).resolves.toEqual(corrupted)
     })
   })
 })

@@ -79,6 +79,13 @@ export function validateExpense(value: unknown): ValidationResult<Expense> {
     }))
   }
 
+  const hasDeletedAt = Object.hasOwn(value, 'deletedAt')
+  let deletedAtResult: ValidationResult<string> | undefined
+  if (hasDeletedAt) {
+    deletedAtResult = validateIsoTimestamp(value.deletedAt, 'deletedAt')
+    results.push(deletedAtResult)
+  }
+
   const createdAtResult = validateIsoTimestamp(value.createdAt, 'createdAt')
   const updatedAtResult = validateIsoTimestamp(value.updatedAt, 'updatedAt')
   if (
@@ -89,6 +96,28 @@ export function validateExpense(value: unknown): ValidationResult<Expense> {
       path: 'updatedAt',
       code: 'invalid_value',
       message: 'La mise à jour ne peut pas précéder la création de la dépense.',
+    }]))
+  }
+
+  if (
+    createdAtResult.valid && deletedAtResult?.valid &&
+    isBefore(deletedAtResult.value, createdAtResult.value)
+  ) {
+    results.push(validationFailure([{
+      path: 'deletedAt',
+      code: 'invalid_value',
+      message: 'La suppression ne peut pas précéder la création de la dépense.',
+    }]))
+  }
+
+  if (
+    updatedAtResult.valid && deletedAtResult?.valid &&
+    isBefore(updatedAtResult.value, deletedAtResult.value)
+  ) {
+    results.push(validationFailure([{
+      path: 'deletedAt',
+      code: 'invalid_value',
+      message: 'La suppression ne peut pas être postérieure à la dernière mise à jour.',
     }]))
   }
 

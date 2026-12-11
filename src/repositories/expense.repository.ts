@@ -8,6 +8,7 @@ import { validateNewExpenseRelations } from '../validators/relations'
 import {
   validationFailure,
   validationSuccess,
+  validateIsoTimestamp,
   type ValidationIssue,
   type ValidationResult,
 } from '../utils/validation'
@@ -47,34 +48,49 @@ function invalidExpense(path: string, message: string): ValidationResult<Expense
 
 /** Persists and retrieves expenses without coupling the data layer to React. */
 export class ExpenseRepository {
-  getAll(): Promise<Expense[]> {
-    return db.expenses.toArray()
+  async getAll(): Promise<Expense[]> {
+    return (await db.expenses.toArray()).filter((expense) => !Object.hasOwn(expense, 'deletedAt'))
   }
 
   async getById(id: ExpenseId): Promise<Expense | undefined> {
     const exactMatch = await db.expenses.get(id)
-    if (exactMatch) return exactMatch
+    if (exactMatch) return Object.hasOwn(exactMatch, 'deletedAt') ? undefined : exactMatch
 
     const normalizedId = normalizeUuid(id)
-    return (await db.expenses.toArray()).find((expense) => normalizeUuid(expense.id) === normalizedId)
+    return (await db.expenses.toArray()).find(
+      (expense) => normalizeUuid(expense.id) === normalizedId && !Object.hasOwn(expense, 'deletedAt'),
+    )
   }
 
   async getByBudgetId(budgetId: BudgetId): Promise<Expense[]> {
     const normalizedId = normalizeUuid(budgetId)
-    return (await db.expenses.toArray())
-      .filter((expense) => normalizeUuid(expense.budgetId) === normalizedId)
+    return (await db.expenses.toArray()).filter(
+      (expense) =>
+        !Object.hasOwn(expense, 'deletedAt') && normalizeUuid(expense.budgetId) === normalizedId,
+    )
   }
 
   async getByCategoryId(categoryId: CategoryId): Promise<Expense[]> {
     const normalizedId = normalizeUuid(categoryId)
-    return (await db.expenses.toArray())
-      .filter((expense) => normalizeUuid(expense.categoryId) === normalizedId)
+    return (await db.expenses.toArray()).filter(
+      (expense) =>
+        !Object.hasOwn(expense, 'deletedAt') && normalizeUuid(expense.categoryId) === normalizedId,
+    )
+  }
+
+  async getDeleted(): Promise<Expense[]> {
+    return (await db.expenses.toArray()).filter(
+      (expense) => Object.hasOwn(expense, 'deletedAt') && validateIsoTimestamp(expense.deletedAt).valid,
+    )
   }
 
   create(expense: Expense): Promise<ValidationResult<Expense>> {
     return db.transaction('rw', [db.expenses, db.budgets, db.categories], async () => {
       const validation = validateExpense(expense)
       if (!validation.valid) return validation
+      if (Object.hasOwn(expense, 'deletedAt')) {
+        return invalidExpense('deletedAt', 'Une nouvelle dépense ne peut pas être créée comme supprimée.')
+      }
 
       const budget = await findBudgetById(expense.budgetId)
       const category = await findCategoryById(expense.categoryId)
@@ -98,17 +114,24 @@ export class ExpenseRepository {
 
   update(id: ExpenseId, expense: Expense): Promise<ValidationResult<Expense>> {
     return db.transaction('rw', [db.expenses, db.budgets, db.categories], async () => {
+      const validation = validateExpense(expense)
+      if (!validation.valid) return validation
+
       const existing = await findExpenseById(id)
       if (!existing) {
         return invalidExpense('id', 'La dépense à mettre à jour n’existe pas.')
       }
 
+      if (Object.hasOwn(existing, 'deletedAt')) {
+        return invalidExpense('deletedAt', 'Une dépense supprimée doit être restaurée avant sa modification.')
+      }
+      if (Object.hasOwn(expense, 'deletedAt')) {
+        return invalidExpense('deletedAt', 'Le statut de suppression doit être modifié avec delete() ou restore().')
+      }
+
       if (normalizeUuid(expense.id) !== normalizeUuid(id)) {
         return invalidExpense('id', 'L’identifiant de la dépense ne peut pas être modifié.')
       }
-
-      const validation = validateExpense(expense)
-      if (!validation.valid) return validation
 
       if (normalizeUuid(existing.budgetId) !== normalizeUuid(expense.budgetId)) {
         return invalidExpense('budgetId', 'Une dépense ne peut pas être déplacée vers un autre budget.')
@@ -177,4 +200,89 @@ export class ExpenseRepository {
       return validationSuccess(updatedExpense)
     })
   }
+
+  delete(id: ExpenseId, timestamp: string): Promise<ValidationResult<Expense>> {
+    return db.transaction('rw', db.expenses, async () => {
+      const timestampValidation = validateIsoTimestamp(timestamp, 'timestamp')
+      if (!timestampValidation.valid) return validationFailure(timestampValidation.issues)
+
+      const existing = await findExpenseById(id)
+      if (!existing) return invalidExpense('id', 'La dépense à supprimer n’existe pas.')
+
+      const existingValidation = validateExpense(existing)
+      if (!existingValidation.valid) return existingValidation
+      if (Object.hasOwn(existing, 'deletedAt')) return validationSuccess(existing)
+      if (isBefore(timestamp, existing.updatedAt)) {
+        return invalidExpense('timestamp', 'La suppression ne peut pas précéder la dernière mise à jour.')
+      }
+
+      const deleted: Expense = { ...existing, deletedAt: timestamp, updatedAt: timestamp }
+      const validation = validateExpense(deleted)
+      if (!validation.valid) return validation
+
+      await db.expenses.put(deleted)
+      return validationSuccess(deleted)
+    })
+  }
+
+  restore(id: ExpenseId, timestamp: string): Promise<ValidationResult<Expense>> {
+    return db.transaction('rw', db.expenses, async () => {
+      const timestampValidation = validateIsoTimestamp(timestamp, 'timestamp')
+      if (!timestampValidation.valid) return validationFailure(timestampValidation.issues)
+
+      const existing = await findExpenseById(id)
+      if (!existing) return invalidExpense('id', 'La dépense à restaurer n’existe pas.')
+
+      const existingValidation = validateExpense(existing)
+      if (!existingValidation.valid) return existingValidation
+      if (!Object.hasOwn(existing, 'deletedAt')) return validationSuccess(existing)
+      if (isBefore(timestamp, existing.updatedAt)) {
+        return invalidExpense('timestamp', 'La restauration ne peut pas précéder la dernière mise à jour.')
+      }
+
+      const restored: Expense = { ...existing, updatedAt: timestamp }
+      delete restored.deletedAt
+      const validation = validateExpense(restored)
+      if (!validation.valid) return validation
+
+      await db.expenses.put(restored)
+      return validationSuccess(restored)
+    })
+  }
+
+  permanentlyDelete(id: ExpenseId): Promise<ValidationResult<Expense>> {
+    return db.transaction('rw', db.expenses, async () => {
+      const existing = await findExpenseById(id)
+      if (!existing) return invalidExpense('id', 'La dépense à supprimer définitivement n’existe pas.')
+
+      const validation = validateExpense(existing)
+      if (!validation.valid) return validation
+      if (!Object.hasOwn(existing, 'deletedAt')) {
+        return invalidExpense('deletedAt', 'Une dépense active ne peut pas être supprimée définitivement.')
+      }
+
+      await db.expenses.delete(existing.id)
+      return validationSuccess(existing)
+    })
+  }
+}
+
+function isBefore(left: string, right: string): boolean {
+  const leftMilliseconds = Date.parse(left)
+  const rightMilliseconds = Date.parse(right)
+  if (leftMilliseconds !== rightMilliseconds) return leftMilliseconds < rightMilliseconds
+
+  const leftRemainder = getSubMillisecondFraction(left)
+  const rightRemainder = getSubMillisecondFraction(right)
+  const length = Math.max(leftRemainder.length, rightRemainder.length)
+  for (let index = 0; index < length; index += 1) {
+    const leftDigit = leftRemainder[index] ?? '0'
+    const rightDigit = rightRemainder[index] ?? '0'
+    if (leftDigit !== rightDigit) return leftDigit < rightDigit
+  }
+  return false
+}
+
+function getSubMillisecondFraction(value: string): string {
+  return /\.(\d+)(?=Z|[+-]\d{2}:\d{2}$)/.exec(value)?.[1]?.slice(3).replace(/0+$/, '') ?? ''
 }

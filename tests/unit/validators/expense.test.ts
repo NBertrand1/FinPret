@@ -106,6 +106,42 @@ describe('validateExpense', () => {
     expect(validateExpense(validExpense()).valid).toBe(true)
   })
 
+  it('keeps legacy expenses without deletedAt valid and accepts a valid deletion timestamp', () => {
+    expect(validateExpense(validExpense()).valid).toBe(true)
+    expect(validateExpense({ ...validExpense(), deletedAt: updatedAt }).valid).toBe(true)
+  })
+
+  it('validates deletedAt as a present ISO timestamp', () => {
+    expectIssue(validateExpense({ ...validExpense(), deletedAt: 42 }), 'deletedAt', 'invalid_type')
+    expectIssue(validateExpense({ ...validExpense(), deletedAt: 'not a timestamp' }), 'deletedAt', 'invalid_timestamp')
+
+    const explicitUndefined = { ...validExpense(), deletedAt: undefined }
+    expectIssue(validateExpense(explicitUndefined), 'deletedAt', 'invalid_type')
+  })
+
+  it('enforces deletedAt chronology and allows equal boundaries', () => {
+    expectIssue(
+      validateExpense({ ...validExpense(), deletedAt: '2025-12-31T23:59:59Z' }),
+      'deletedAt',
+      'invalid_value',
+    )
+    expectIssue(
+      validateExpense({ ...validExpense(), deletedAt: '2026-01-03T00:00:00Z' }),
+      'deletedAt',
+      'invalid_value',
+    )
+    expect(validateExpense({ ...validExpense(), deletedAt: createdAt }).valid).toBe(true)
+    expect(validateExpense({ ...validExpense(), deletedAt: updatedAt }).valid).toBe(true)
+  })
+
+  it('does not mutate an expense when validating deletedAt', () => {
+    const input = { ...validExpense(), deletedAt: updatedAt }
+    const before = structuredClone(input)
+
+    expect(validateExpense(input).valid).toBe(true)
+    expect(input).toEqual(before)
+  })
+
   it('aggregates errors and never mutates invalid input', () => {
     const input = { ...validExpense(), id: 'bad', spentOn: 'bad', amount: { amountMinor: 0, currency: 'XAF' } }
     const before = structuredClone(input)

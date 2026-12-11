@@ -36,7 +36,8 @@ function getValidatedBudgetExpenses(
   // Filter first so unrelated budget data is never validated as part of this calculation.
   const normalizedBudgetId = normalizeUuid(budget.id)
   const budgetExpenses = expenses.filter(
-    (expense) => normalizeUuid(expense.budgetId) === normalizedBudgetId,
+    (expense) =>
+      !Object.hasOwn(expense, 'deletedAt') && normalizeUuid(expense.budgetId) === normalizedBudgetId,
   )
 
   for (const expense of budgetExpenses) {
