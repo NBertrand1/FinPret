@@ -40,7 +40,7 @@ export class BudgetRepository {
   }
 
   getById(id: BudgetId): Promise<Budget | undefined> {
-    return db.budgets.get(id)
+    return findBudgetById(id)
   }
 
   getBySeasonYear(year: number): Promise<Budget | undefined> {

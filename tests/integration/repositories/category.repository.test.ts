@@ -118,6 +118,13 @@ describe('CategoryRepository avec IndexedDB simulé', () => {
     await expect(repository.getById(createEntityId<'Category'>())).resolves.toBeUndefined()
   })
 
+  it('recherche une catégorie par UUID sans tenir compte de la casse', async () => {
+    const category = makeCategory({ id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' })
+    await db.categories.add(category)
+
+    await expect(repository.getById(category.id.toUpperCase() as Category['id'])).resolves.toEqual(category)
+  })
+
   it('crée une catégorie valide', async () => {
     const category = makeCategory()
 
@@ -259,6 +266,34 @@ describe('CategoryRepository avec IndexedDB simulé', () => {
     await expect(db.categories.get(category.id)).resolves.toEqual(category)
   })
 
+  it('archive avec un UUID de casse différente en conservant la clé canonique', async () => {
+    const category = makeCategory({ id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' })
+    await db.categories.add(category)
+    const uppercaseId = category.id.toUpperCase() as Category['id']
+    const timestamp = '2026-02-01T00:00:00Z'
+
+    const result = await repository.archive(uppercaseId, timestamp)
+    const archived = { ...category, archivedAt: timestamp, updatedAt: timestamp }
+
+    expect(result).toEqual({ valid: true, value: archived })
+    await expect(db.categories.get(category.id)).resolves.toEqual(archived)
+    await expect(db.categories.get(uppercaseId)).resolves.toBeUndefined()
+    expect(await db.categories.count()).toBe(1)
+  })
+
+  it('refuse archive sur une catégorie déjà archivée mais corrompue', async () => {
+    const corrupt = makeCategory({ name: 'x', archivedAt: '2026-01-02T00:00:00Z' })
+    await db.categories.add(corrupt)
+
+    const result = await repository.archive(corrupt.id, '2026-02-01T00:00:00Z')
+
+    expect(result).toEqual({
+      valid: false,
+      issues: [expect.objectContaining({ path: 'name', code: 'too_short' })],
+    })
+    await expect(db.categories.get(corrupt.id)).resolves.toEqual(corrupt)
+  })
+
   it('restaure une catégorie archivée et retire archivedAt', async () => {
     const category = makeCategory({ archivedAt: '2026-02-01T00:00:00Z' })
     await db.categories.add(category)
@@ -290,6 +325,38 @@ describe('CategoryRepository avec IndexedDB simulé', () => {
     await expect(repository.restore(category.id, '2026-03-01T00:00:00Z'))
       .resolves.toEqual({ valid: true, value: category })
     await expect(db.categories.get(category.id)).resolves.toEqual(category)
+  })
+
+  it('restaure avec un UUID de casse différente en conservant la clé canonique', async () => {
+    const category = makeCategory({
+      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      archivedAt: '2026-02-01T00:00:00Z',
+    })
+    await db.categories.add(category)
+    const uppercaseId = category.id.toUpperCase() as Category['id']
+    const timestamp = '2026-03-01T00:00:00Z'
+
+    const result = await repository.restore(uppercaseId, timestamp)
+    const restored: Category = { ...category, updatedAt: timestamp }
+    delete restored.archivedAt
+
+    expect(result).toEqual({ valid: true, value: restored })
+    await expect(db.categories.get(category.id)).resolves.toEqual(restored)
+    await expect(db.categories.get(uppercaseId)).resolves.toBeUndefined()
+    expect(await db.categories.count()).toBe(1)
+  })
+
+  it('refuse restore sur une catégorie active mais corrompue', async () => {
+    const corrupt = makeCategory({ name: 'x' })
+    await db.categories.add(corrupt)
+
+    const result = await repository.restore(corrupt.id, '2026-02-01T00:00:00Z')
+
+    expect(result).toEqual({
+      valid: false,
+      issues: [expect.objectContaining({ path: 'name', code: 'too_short' })],
+    })
+    await expect(db.categories.get(corrupt.id)).resolves.toEqual(corrupt)
   })
 
   it.each([

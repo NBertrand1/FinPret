@@ -110,6 +110,17 @@ describe('BudgetRepository avec IndexedDB simulé', () => {
     await expect(repository.getById(createEntityId<'Budget'>())).resolves.toBeUndefined()
   })
 
+  it('recherche un budget sans tenir compte de la casse et préserve son ID canonique', async () => {
+    const budget = makeBudget({ id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' })
+    await db.budgets.add(budget)
+    const uppercaseId = budget.id.toUpperCase() as Budget['id']
+
+    await expect(repository.getById(uppercaseId)).resolves.toEqual(budget)
+    await expect(db.budgets.get(budget.id)).resolves.toEqual(budget)
+    await expect(db.budgets.get(uppercaseId)).resolves.toBeUndefined()
+    expect(await db.budgets.count()).toBe(1)
+  })
+
   it('recherche un budget par année et retourne undefined si absente', async () => {
     const budget = makeBudget({ seasonYear: 2028 })
     await db.budgets.add(budget)

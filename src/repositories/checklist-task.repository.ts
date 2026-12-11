@@ -155,10 +155,10 @@ export class ChecklistTaskRepository {
 
       const existing = await findTaskById(id)
       if (!existing) return invalidTask('id', 'La tâche à supprimer n’existe pas.')
-      if (Object.hasOwn(existing, 'deletedAt')) return validationSuccess(existing)
 
       const existingValidation = validateChecklistTask(existing)
       if (!existingValidation.valid) return existingValidation
+      if (Object.hasOwn(existing, 'deletedAt')) return validationSuccess(existing)
 
       if (isBefore(timestamp, existing.updatedAt)) {
         return invalidTask('timestamp', 'La suppression ne peut pas précéder la dernière mise à jour.')
@@ -183,10 +183,10 @@ export class ChecklistTaskRepository {
 
       const existing = await findTaskById(id)
       if (!existing) return invalidTask('id', 'La tâche à restaurer n’existe pas.')
-      if (!Object.hasOwn(existing, 'deletedAt')) return validationSuccess(existing)
 
       const existingValidation = validateChecklistTask(existing)
       if (!existingValidation.valid) return existingValidation
+      if (!Object.hasOwn(existing, 'deletedAt')) return validationSuccess(existing)
       if (isBefore(timestamp, existing.updatedAt)) {
         return invalidTask('timestamp', 'La restauration ne peut pas précéder la dernière mise à jour.')
       }

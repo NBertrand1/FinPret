@@ -332,6 +332,14 @@ describe('ChecklistTaskRepository avec IndexedDB simulé', () => {
       await expect(repository.delete(task.id, '2026-01-04T00:00:00Z')).resolves.toEqual({ valid: true, value: task })
       await expect(db.checklistTasks.get(task.id)).resolves.toEqual(task)
     })
+
+    it('refuse une tâche déjà supprimée mais corrompue sans la modifier', async () => {
+      const corrupt = makeTask({ title: 'x', deletedAt: updatedAt })
+      await db.checklistTasks.add(corrupt)
+
+      expectIssue(await repository.delete(corrupt.id, '2026-01-04T00:00:00Z'), 'title', 'too_short')
+      await expect(db.checklistTasks.get(corrupt.id)).resolves.toEqual(corrupt)
+    })
   })
 
   describe('restauration', () => {
@@ -364,6 +372,14 @@ describe('ChecklistTaskRepository avec IndexedDB simulé', () => {
 
       await expect(repository.restore(task.id, '2026-01-04T00:00:00Z')).resolves.toEqual({ valid: true, value: task })
       await expect(db.checklistTasks.get(task.id)).resolves.toEqual(task)
+    })
+
+    it('refuse une tâche active mais corrompue sans la modifier', async () => {
+      const corrupt = makeTask({ title: 'x' })
+      await db.checklistTasks.add(corrupt)
+
+      expectIssue(await repository.restore(corrupt.id, '2026-01-04T00:00:00Z'), 'title', 'too_short')
+      await expect(db.checklistTasks.get(corrupt.id)).resolves.toEqual(corrupt)
     })
   })
 

@@ -22,6 +22,14 @@ function normalizeUuid(id: string): string {
   return id.toLowerCase()
 }
 
+async function findCategoryById(id: CategoryId): Promise<Category | undefined> {
+  const exactMatch = await db.categories.get(id)
+  if (exactMatch) return exactMatch
+
+  const normalizedId = normalizeUuid(id)
+  return (await db.categories.toArray()).find((category) => normalizeUuid(category.id) === normalizedId)
+}
+
 function invalidCategoryId(message: string): ValidationResult<Category> {
   return validationFailure([{
     path: 'id',
@@ -37,7 +45,7 @@ export class CategoryRepository {
   }
 
   getById(id: CategoryId): Promise<Category | undefined> {
-    return db.categories.get(id)
+    return findCategoryById(id)
   }
 
   create(category: Category): Promise<ValidationResult<Category>> {
@@ -86,8 +94,11 @@ export class CategoryRepository {
 
   archive(id: CategoryId, timestamp: string): Promise<ValidationResult<Category>> {
     return db.transaction('rw', db.categories, async () => {
-      const category = await db.categories.get(id)
+      const category = await findCategoryById(id)
       if (!category) return missingCategory()
+
+      const existingValidation = validateCategory(category)
+      if (!existingValidation.valid) return existingValidation
       if (category.archivedAt !== undefined) return validationSuccess(category)
 
       const archived: Category = { ...category, archivedAt: timestamp, updatedAt: timestamp }
@@ -101,8 +112,11 @@ export class CategoryRepository {
 
   restore(id: CategoryId, timestamp: string): Promise<ValidationResult<Category>> {
     return db.transaction('rw', db.categories, async () => {
-      const category = await db.categories.get(id)
+      const category = await findCategoryById(id)
       if (!category) return missingCategory()
+
+      const existingValidation = validateCategory(category)
+      if (!existingValidation.valid) return existingValidation
       if (category.archivedAt === undefined) return validationSuccess(category)
 
       const restored: Category = { ...category, updatedAt: timestamp }
