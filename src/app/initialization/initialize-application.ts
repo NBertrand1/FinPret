@@ -13,29 +13,32 @@ export interface BudgetAvailability {
 
 interface InitializationContext {
   currentYear: number
-  budgetAvailability: BudgetAvailability | undefined
+}
+
+interface InitializedBudgetContext extends InitializationContext {
+  budgetAvailability: BudgetAvailability
 }
 
 export type ApplicationInitializationResult =
-  | (InitializationContext & {
+  | (InitializedBudgetContext & {
       status: 'onboardingRequired'
       settings: undefined
     })
-  | (InitializationContext & {
+  | (InitializedBudgetContext & {
       status: 'setupIncomplete'
       reason: 'settingsMissing'
       settings: undefined
     })
-  | (InitializationContext & {
+  | (InitializedBudgetContext & {
       status: 'setupIncomplete'
       reason: 'budgetMissing'
       settings: Settings
     })
-  | (InitializationContext & {
+  | (InitializedBudgetContext & {
       status: 'ready'
       settings: Settings
     })
-  | (InitializationContext & {
+  | (InitializedBudgetContext & {
       status: 'invalidData'
       issues: ValidationIssue[]
     })
@@ -43,10 +46,21 @@ export type ApplicationInitializationResult =
       status: 'error'
       source: 'settings' | 'budgets'
       message: string
+      budgetAvailability: undefined
     })
 
 export type ApplicationSettingsReader = Pick<SettingsRepository, 'get'>
 export type ApplicationBudgetReader = Pick<BudgetService, 'getAll'>
+
+function budgetsReadError(currentYear: number): ApplicationInitializationResult {
+  return {
+    status: 'error',
+    source: 'budgets',
+    message: 'Les budgets enregistrés n’ont pas pu être lus. Vous pouvez réessayer.',
+    currentYear,
+    budgetAvailability: undefined,
+  }
+}
 
 /** Reads persisted startup data and classifies it without performing writes. */
 export async function initializeApplication(
@@ -72,13 +86,11 @@ export async function initializeApplication(
   try {
     budgets = await budgetService.getAll()
   } catch {
-    return {
-      status: 'error',
-      source: 'budgets',
-      message: 'Les budgets enregistrés n’ont pas pu être lus. Vous pouvez réessayer.',
-      currentYear,
-      budgetAvailability: undefined,
-    }
+    return budgetsReadError(currentYear)
+  }
+
+  if (!Array.isArray(budgets)) {
+    return budgetsReadError(currentYear)
   }
 
   const currentYearBudget = budgets.find((budget) => budget.seasonYear === currentYear)

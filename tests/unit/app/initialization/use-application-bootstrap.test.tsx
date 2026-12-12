@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 
-import { StrictMode, type PropsWithChildren } from 'react'
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Budget } from '../../../../src/types/budget'
@@ -97,15 +96,15 @@ function deferred<T>() {
   let resolvePromise: (value: T) => void = () => {
     throw new Error('La promesse différée n’a pas été initialisée.')
   }
-  const promise = new Promise<T>((resolve) => {
+  let rejectPromise: (reason?: unknown) => void = () => {
+    throw new Error('La promesse différée n’a pas été initialisée.')
+  }
+  const promise = new Promise<T>((resolve, reject) => {
     resolvePromise = resolve
+    rejectPromise = reject
   })
 
-  return { promise, resolve: resolvePromise }
-}
-
-function StrictWrapper({ children }: PropsWithChildren) {
-  return <StrictMode>{children}</StrictMode>
+  return { promise, resolve: resolvePromise, reject: rejectPromise }
 }
 
 describe('useApplicationBootstrap', () => {
@@ -172,16 +171,70 @@ describe('useApplicationBootstrap', () => {
     expect(result.current).toEqual({ status: 'loading' })
   })
 
+  it('ignore le rejet d’un effet démonté', async () => {
+    const pending = deferred<ApplicationInitializationResult>()
+    initializeApplicationMock.mockReturnValue(pending.promise)
+
+    const { result, unmount } = renderHook(() => useApplicationBootstrap())
+    expect(result.current).toEqual({ status: 'loading' })
+
+    unmount()
+    await act(async () => {
+      pending.reject(new Error('rejet tardif'))
+      await pending.promise.catch(() => undefined)
+    })
+
+    expect(result.current).toEqual({ status: 'loading' })
+  })
+
   it('termine son initialisation correctement sous StrictMode', async () => {
     const readyResult = terminalResults.find((candidate) => candidate.status === 'ready')
     if (!readyResult) throw new Error('Résultat ready absent du jeu de tests.')
     initializeApplicationMock.mockResolvedValue(readyResult)
 
     const { result } = renderHook(() => useApplicationBootstrap(), {
-      wrapper: StrictWrapper,
+      reactStrictMode: true,
     })
 
+    await waitFor(() => expect(initializeApplicationMock).toHaveBeenCalledTimes(2))
     await waitFor(() => expect(result.current).toEqual(readyResult))
     expect(initializeApplicationMock).toHaveBeenCalled()
+  })
+
+  it('ignore la résolution tardive du premier effet sous StrictMode', async () => {
+    const firstPending = deferred<ApplicationInitializationResult>()
+    const secondPending = deferred<ApplicationInitializationResult>()
+    const onboardingResult = terminalResults.find(
+      (candidate) => candidate.status === 'onboardingRequired',
+    )
+    const readyResult = terminalResults.find((candidate) => candidate.status === 'ready')
+    if (!onboardingResult || !readyResult) {
+      throw new Error('Résultats de test manquants.')
+    }
+
+    initializeApplicationMock
+      .mockReturnValueOnce(firstPending.promise)
+      .mockReturnValueOnce(secondPending.promise)
+
+    const { result } = renderHook(() => useApplicationBootstrap(), {
+      reactStrictMode: true,
+    })
+
+    await waitFor(() => expect(initializeApplicationMock).toHaveBeenCalledTimes(2))
+    expect(result.current).toEqual({ status: 'loading' })
+
+    await act(async () => {
+      secondPending.resolve(readyResult)
+      await secondPending.promise
+    })
+
+    expect(result.current).toEqual(readyResult)
+
+    await act(async () => {
+      firstPending.resolve(onboardingResult)
+      await firstPending.promise
+    })
+
+    expect(result.current).toEqual(readyResult)
   })
 })
