@@ -64,4 +64,20 @@
   --focus-color: var(--color-deep-blue);
   --focus-width: 3px;
   --focus-offset: 4px;
+
+  /* Responsive breakpoints — reference values only.
+     CSS custom properties cannot be used in @media conditions:
+     repeat these values literally in media queries. */
+  --breakpoint-small: 34rem;
+  --breakpoint-medium: 48rem;
+  --breakpoint-large: 64rem;
+
+  /* Layout dimensions.
+     --layout-bottom-navigation-height excludes env(safe-area-inset-bottom);
+     the future layout adds the safe area via calc().
+     Viewport height strategy: 100vh fallback, then 100dvh when available. */
+  --layout-header-height: 4rem;
+  --layout-bottom-navigation-height: 4.5rem;
+  --layout-sidebar-width: 16rem;
+  --layout-content-max-width: 64rem;
 }

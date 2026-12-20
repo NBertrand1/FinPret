@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { appComposition } from '../composition'
 import { initializeApplication } from './initialize-application'
 import type { ApplicationInitializationResult } from './initialize-application'
@@ -14,9 +14,15 @@ export type ApplicationBootstrapState =
   | ApplicationInitializationResult
   | UnexpectedBootstrapError
 
-/** Loads application state once per mounted provider without performing writes. */
-export function useApplicationBootstrap(): ApplicationBootstrapState {
+export interface ApplicationBootstrap {
+  state: ApplicationBootstrapState
+  retry: () => void
+}
+
+/** Loads application state once per attempt without performing writes. */
+export function useApplicationBootstrap(): ApplicationBootstrap {
   const [state, setState] = useState<ApplicationBootstrapState>({ status: 'loading' })
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     let isCurrentEffect = true
@@ -45,7 +51,12 @@ export function useApplicationBootstrap(): ApplicationBootstrapState {
     return () => {
       isCurrentEffect = false
     }
+  }, [attempt])
+
+  const retry = useCallback(() => {
+    setState({ status: 'loading' })
+    setAttempt((currentAttempt) => currentAttempt + 1)
   }, [])
 
-  return state
+  return { state, retry }
 }

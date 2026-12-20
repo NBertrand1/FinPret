@@ -5,10 +5,10 @@
   left: 1rem;
   padding: 0.75rem 1rem;
   transform: translateY(-180%);
-  border-radius: 0.5rem;
+  border-radius: var(--radius-control);
   background: var(--color-white);
   color: var(--color-deep-blue);
-  font-weight: 700;
+  font-weight: var(--font-weight-bold);
 }
 
 .skip-link:focus {
@@ -26,7 +26,7 @@
 
 .site-header {
   min-height: 5.25rem;
-  border-bottom: 1px solid rgb(20 44 53 / 12%);
+  border-bottom: 1px solid var(--color-border);
 }
 
 .brand {
@@ -35,9 +35,8 @@
   gap: 0.65rem;
   color: var(--color-deep-blue);
   font-size: 1.2rem;
-  font-weight: 750;
+  font-weight: var(--font-weight-bold);
   letter-spacing: -0.04em;
-  text-decoration: none;
 }
 
 .brand-mark {
@@ -48,196 +47,20 @@
   border-radius: 0.65rem;
   background: var(--color-deep-blue);
   color: var(--color-white);
-  font-size: 1rem;
+  font-size: var(--font-size-base);
   letter-spacing: 0;
-}
-
-.header-note {
-  color: var(--color-deep-blue);
-  font-size: 0.82rem;
-  font-weight: 600;
-}
-
-.welcome {
-  display: grid;
-  width: min(100% - 2.5rem, 70rem);
-  min-height: min(42rem, calc(100svh - 9rem));
-  margin-inline: auto;
-  padding-block: 4.5rem;
-  align-items: center;
-  gap: 3rem;
-}
-
-.welcome-copy {
-  position: relative;
-  z-index: 1;
-}
-
-.eyebrow {
-  margin: 0 0 1.25rem;
-  color: var(--color-green-dark);
-  font-size: 0.78rem;
-  font-weight: 750;
-  letter-spacing: 0.11em;
-  text-transform: uppercase;
-}
-
-.brand-promise {
-  margin: 0 0 0.85rem;
-  color: var(--color-deep-blue);
-  font-size: 0.95rem;
-  font-weight: 700;
-}
-
-h1 {
-  max-width: 12ch;
-  margin: 0;
-  color: var(--color-deep-blue);
-  font-size: clamp(2.75rem, 12vw, 5.4rem);
-  font-weight: 750;
-  letter-spacing: -0.075em;
-  line-height: 0.99;
-}
-
-h1 span {
-  color: var(--color-green-dark);
-}
-
-.welcome-description {
-  max-width: 34rem;
-  margin: 1.5rem 0 0;
-  color: var(--color-muted);
-  font-size: clamp(1rem, 2.8vw, 1.2rem);
-  line-height: 1.65;
-}
-
-.coming-soon {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  margin: 2rem 0 0;
-  color: var(--color-deep-blue);
-  font-size: 0.9rem;
-  font-weight: 650;
-}
-
-.welcome-copy > .fp-button {
-  margin-top: 1.5rem;
-  text-align: left;
-}
-
-.start-help {
-  margin: 0.6rem 0 0;
-  color: var(--color-muted);
-  font-size: 0.82rem;
-  line-height: 1.5;
-}
-
-.status-dot {
-  width: 0.65rem;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: var(--color-orange);
-  box-shadow: 0 0 0 0.25rem rgb(232 160 74 / 18%);
-}
-
-.welcome-art {
-  display: grid;
-  min-height: 16rem;
-  place-items: center;
-}
-
-.art-card {
-  position: relative;
-  width: min(70vw, 19rem);
-  aspect-ratio: 1;
-  overflow: hidden;
-  border: 1px solid rgb(20 44 53 / 7%);
-  border-radius: 3rem;
-  background: var(--color-white);
-  box-shadow: 0 1.5rem 5rem rgb(20 44 53 / 12%);
-  transform: rotate(4deg);
-}
-
-.art-circle {
-  position: absolute;
-  top: 16%;
-  left: 18%;
-  width: 64%;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: var(--color-cream);
-}
-
-.art-coin {
-  position: absolute;
-  top: 29%;
-  left: 32%;
-  display: grid;
-  width: 36%;
-  aspect-ratio: 1;
-  place-items: center;
-  border: 0.5rem solid var(--color-white);
-  border-radius: 50%;
-  background: var(--color-orange);
-  color: var(--color-deep-blue);
-  font-size: 3rem;
-  font-weight: 650;
-}
-
-.art-line {
-  position: absolute;
-  left: 25%;
-  width: 50%;
-  height: 0.65rem;
-  border-radius: 1rem;
-  background: var(--color-green);
-}
-
-.line-one {
-  top: 75%;
-}
-
-.line-two {
-  top: 82%;
-  width: 34%;
-  background: var(--color-deep-blue);
-}
-
-.line-three {
-  top: 89%;
-  width: 42%;
-  background: var(--color-red);
-}
-
-.art-sparkle {
-  position: absolute;
-  z-index: 1;
-  color: var(--color-green-dark);
-  font-size: 2.2rem;
-}
-
-.sparkle-one {
-  top: 12%;
-  right: 13%;
-}
-
-.sparkle-two {
-  bottom: 18%;
-  left: 12%;
-  color: var(--color-red);
 }
 
 .site-footer {
   min-height: 4.5rem;
-  border-top: 1px solid rgb(20 44 53 / 12%);
+  border-top: 1px solid var(--color-border);
   color: var(--color-muted);
   font-size: 0.78rem;
 }
 
 .site-footer span:first-child {
   color: var(--color-deep-blue);
-  font-weight: 700;
+  font-weight: var(--font-weight-bold);
 }
 
 .bootstrap-page {
@@ -266,7 +89,10 @@ h1 span {
 
 .bootstrap-panel h1 {
   max-width: none;
+  margin: 0;
+  color: var(--color-text-primary);
   font-size: clamp(1.75rem, 6vw, 2.5rem);
+  font-weight: var(--font-weight-bold);
   letter-spacing: -0.04em;
   line-height: var(--line-height-tight);
 }
@@ -279,48 +105,24 @@ h1 span {
 
 .bootstrap-panel--error {
   border-color: var(--color-error-text);
+  background: var(--color-error-background);
 }
 
-.bootstrap-panel--error h1 {
+.bootstrap-panel--error h1,
+.bootstrap-panel--error p {
   color: var(--color-error-text);
 }
 
 :focus-visible {
-  outline: 3px solid var(--color-deep-blue);
-  outline-offset: 4px;
-}
-
-@media (min-width: 48rem) {
-  .welcome {
-    grid-template-columns: minmax(0, 1.2fr) minmax(16rem, 0.8fr);
-    gap: 2rem;
-  }
-
-  .welcome-art {
-    min-height: 25rem;
-  }
+  outline: var(--focus-width) solid var(--focus-color);
+  outline-offset: var(--focus-offset);
 }
 
 @media (max-width: 34rem) {
   .site-header,
   .site-footer,
-  .welcome {
+  .bootstrap-main {
     width: min(100% - 2rem, 70rem);
-  }
-
-  .header-note {
-    max-width: 9rem;
-    text-align: right;
-  }
-
-  .welcome {
-    min-height: auto;
-    padding-block: 4rem 3rem;
-    gap: 1rem;
-  }
-
-  .welcome-art {
-    min-height: 15rem;
   }
 
   .site-footer {

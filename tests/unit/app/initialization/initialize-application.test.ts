@@ -108,6 +108,34 @@ describe('initializeApplication', () => {
     expect(result.status === 'ready' && result.settings).toBe(settings)
   })
 
+  it('distingue le budget courant et les budgets des autres années simultanément', async () => {
+    const currentYear = new Date().getFullYear()
+    const settings = makeSettings()
+    const previousBudget = makeBudget(currentYear - 1)
+    const currentBudget = makeBudget(currentYear)
+    const nextBudget = makeBudget(currentYear + 1)
+    const dependencies = makeDependencies({
+      settings,
+      budgets: [previousBudget, currentBudget, nextBudget],
+    })
+
+    const result = await initializeApplication(
+      dependencies.settingsRepository,
+      dependencies.budgetService,
+    )
+
+    expect(result).toMatchObject({
+      status: 'ready',
+      currentYear,
+      settings,
+      budgetAvailability: {
+        currentYearBudget: currentBudget,
+        otherBudgets: [previousBudget, nextBudget],
+        hasAnyBudget: true,
+      },
+    })
+  })
+
   it('signale un budget manquant lorsque les paramètres existent seuls', async () => {
     const settings = makeSettings()
     const dependencies = makeDependencies({ settings })
@@ -186,6 +214,49 @@ describe('initializeApplication', () => {
     expect(dependencies.budgetCreate).not.toHaveBeenCalled()
   })
 
+  it('retourne invalidData quand les paramètres sont invalides sans aucun budget', async () => {
+    const invalidSettings = makeSettings({ locale: 'locale invalide' })
+    const dependencies = makeDependencies({
+      settings: invalidSettings as unknown as Settings,
+      budgets: [],
+    })
+
+    const result = await initializeApplication(
+      dependencies.settingsRepository,
+      dependencies.budgetService,
+    )
+
+    expect(result).toMatchObject({
+      status: 'invalidData',
+      issues: [expect.objectContaining({ path: 'locale', code: 'invalid_locale' })],
+      budgetAvailability: {
+        currentYearBudget: undefined,
+        otherBudgets: [],
+        hasAnyBudget: false,
+      },
+    })
+    expect(dependencies.settingsSave).not.toHaveBeenCalled()
+    expect(dependencies.budgetCreate).not.toHaveBeenCalled()
+  })
+
+  it('retourne invalidData quand les paramètres persistés valent null', async () => {
+    const dependencies = makeDependencies({
+      settings: null as unknown as Settings,
+      budgets: [],
+    })
+
+    const result = await initializeApplication(
+      dependencies.settingsRepository,
+      dependencies.budgetService,
+    )
+
+    expect(result).toMatchObject({
+      status: 'invalidData',
+      issues: [expect.objectContaining({ path: '', code: 'invalid_type' })],
+      budgetAvailability: { hasAnyBudget: false },
+    })
+  })
+
   it('retourne une erreur technique de lecture des paramètres sans exposer son détail', async () => {
     const dependencies = makeDependencies({ settingsError: new Error('détail interne') })
 
@@ -203,7 +274,7 @@ describe('initializeApplication', () => {
     expect(dependencies.budgetGetAll).not.toHaveBeenCalled()
   })
 
-  it('retourne une erreur technique de lecture des budgets', async () => {
+  it('retourne une erreur technique de lecture des budgets sans exposer son détail', async () => {
     const dependencies = makeDependencies({
       settings: makeSettings(),
       budgetsError: new Error('détail interne'),
@@ -217,6 +288,24 @@ describe('initializeApplication', () => {
     expect(result).toMatchObject({
       status: 'error',
       source: 'budgets',
+      message: expect.stringContaining('réessayer'),
+    })
+    expect(result.status === 'error' && result.message).not.toContain('détail interne')
+  })
+
+  it('retourne une erreur de lecture des budgets si la réponse n’est pas un tableau', async () => {
+    const dependencies = makeDependencies({ settings: makeSettings() })
+    dependencies.budgetGetAll.mockResolvedValue(null as unknown as Budget[])
+
+    const result = await initializeApplication(
+      dependencies.settingsRepository,
+      dependencies.budgetService,
+    )
+
+    expect(result).toMatchObject({
+      status: 'error',
+      source: 'budgets',
+      budgetAvailability: undefined,
       message: expect.stringContaining('réessayer'),
     })
   })

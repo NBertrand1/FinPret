@@ -74,6 +74,31 @@ L’échelle d’espacement part de `4px`. Les valeurs en pixels ci-dessous corr
 
 Rayons : `--radius-control` (`0.5rem`), `--radius-card` (`1rem`) et `--radius-surface` (`3rem`). Ombres : `--shadow-subtle` (`0 0.25rem 1rem rgb(20 44 53 / 8%)`) et `--shadow-elevated` (`0 1.5rem 5rem rgb(20 44 53 / 12%)`).
 
+## Responsive et layout
+
+Les tokens ci-dessous préparent l'architecture responsive (navigation mobile/desktop des sous-lots suivants) ; ils ne signifient pas que la navigation est déjà implémentée et ne sont pas encore appliqués aux composants existants.
+
+### Breakpoints
+
+| Token | Valeur | Rôle |
+| --- | --- | --- |
+| `--breakpoint-small` | `34rem` | Adaptations des composants et des panneaux sur petit écran. |
+| `--breakpoint-medium` | `48rem` | Passage de la navigation inférieure mobile à la sidebar desktop. |
+| `--breakpoint-large` | `64rem` | Adaptation de la largeur et de la densité du contenu principal. |
+
+Les variables CSS personnalisées ne peuvent pas être utilisées dans les conditions `@media`. Les valeurs des breakpoints doivent donc être répétées littéralement dans les media queries (par exemple `@media (min-width: 48rem)`), en restant cohérentes avec ces valeurs de référence déclarées dans `tokens.css`.
+
+### Dimensions de layout
+
+| Token | Valeur | Rôle |
+| --- | --- | --- |
+| `--layout-header-height` | `4rem` | Hauteur du header mobile. |
+| `--layout-bottom-navigation-height` | `4.5rem` | Hauteur de la navigation inférieure mobile, hors safe area. |
+| `--layout-sidebar-width` | `16rem` | Largeur de la sidebar desktop. |
+| `--layout-content-max-width` | `64rem` | Largeur maximale du contenu principal. |
+
+La hauteur de la navigation inférieure exclut la safe area : le futur layout ajoutera `env(safe-area-inset-bottom)` via `calc()` pour la barre elle-même et pour l'espacement de sécurité du contenu au-dessus d'elle. Pour les hauteurs de viewport, la stratégie retenue est `100vh` en fallback, puis `100dvh` lorsque disponible.
+
 ## Focus clavier et mouvement
 
 Les tokens de focus sont `--focus-color` (`var(--color-deep-blue)`), `--focus-width` (`3px`) et `--focus-offset` (`4px`). `Button` les utilise dans son état `:focus-visible`. `App.css` définit aussi un contour global de mêmes dimensions pour les éléments qui reçoivent le focus visible.

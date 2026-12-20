@@ -1,0 +1,5 @@
+.fp-sidebar-nav {
+  box-sizing: border-box;
+  width: var(--layout-sidebar-width);
+  padding: var(--space-4);
+}
