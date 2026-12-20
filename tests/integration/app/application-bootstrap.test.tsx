@@ -4,6 +4,7 @@ import 'fake-indexeddb/auto'
 import type { Table } from 'dexie'
 import { StrictMode } from 'react'
 import { cleanup, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { IDBFactory } from 'fake-indexeddb'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 import type { Budget } from '../../../src/types/budget'
@@ -149,15 +150,10 @@ describe('bootstrap applicatif avec IndexedDB isolée', () => {
     )
 
     expect(
-      await screen.findByRole(
-        'heading',
-        { name: 'Application initialisée' },
-        BOOTSTRAP_WAIT_OPTIONS,
-      ),
+      await screen.findByRole('heading', { name: 'Accueil' }, BOOTSTRAP_WAIT_OPTIONS),
     ).toBeTruthy()
-    expect(
-      screen.getByText('Les données locales sont prêtes pour l’année sélectionnée.'),
-    ).toBeTruthy()
+    expect(screen.getAllByRole('navigation', { name: 'Navigation principale' })).toHaveLength(2)
+    expect(screen.queryByText('Les données locales sont prêtes pour l’année sélectionnée.')).toBeNull()
 
     expect(await snapshotDatabase()).toEqual(beforeSnapshot)
     expectNoDatabaseWrites()
@@ -247,6 +243,49 @@ describe('bootstrap applicatif avec IndexedDB isolée', () => {
       ),
     ).toBeTruthy()
 
+    expect(await snapshotDatabase()).toEqual(beforeSnapshot)
+    expectNoDatabaseWrites()
+  })
+
+  it('relance le bootstrap après une erreur technique de lecture sans écriture', async () => {
+    await db.open()
+    const settings = makeSettings()
+    const budget = makeBudget(new Date().getFullYear())
+    await db.settings.add(settings)
+    await db.budgets.add(budget)
+    const beforeSnapshot = structuredClone(await snapshotDatabase())
+    clearWriteSpies()
+
+    const readSpy = vi
+      .spyOn(db.settings, 'get')
+      .mockRejectedValue(new Error('lecture impossible'))
+    const user = userEvent.setup()
+
+    render(
+      <StrictMode>
+        <App />
+      </StrictMode>,
+    )
+
+    expect(
+      await screen.findByRole(
+        'heading',
+        { name: 'Impossible de charger les données' },
+        BOOTSTRAP_WAIT_OPTIONS,
+      ),
+    ).toBeTruthy()
+    // Ni routeur monté prématurément, ni secours d’ErrorBoundary : il s’agit
+    // bien de l’erreur asynchrone du bootstrap.
+    expect(screen.queryByRole('navigation', { name: 'Navigation principale' })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'FinPrêt n’a pas pu s’afficher' })).toBeNull()
+
+    readSpy.mockRestore()
+    await user.click(screen.getByRole('button', { name: 'Réessayer' }))
+
+    expect(
+      await screen.findByRole('heading', { name: 'Accueil' }, BOOTSTRAP_WAIT_OPTIONS),
+    ).toBeTruthy()
+    expect(screen.getAllByRole('navigation', { name: 'Navigation principale' })).toHaveLength(2)
     expect(await snapshotDatabase()).toEqual(beforeSnapshot)
     expectNoDatabaseWrites()
   })

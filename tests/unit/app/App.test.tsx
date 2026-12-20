@@ -1,14 +1,16 @@
 // @vitest-environment jsdom
 
 import { cleanup, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ApplicationBootstrapState } from '../../../src/app/initialization/use-application-bootstrap'
 import { createEntityId } from '../../../src/types/ids'
 import { parseCurrencyCode } from '../../../src/utils/currency'
 import App from '../../../src/App'
 
-const { useApplicationBootstrapMock } = vi.hoisted(() => ({
+const { useApplicationBootstrapMock, retryMock } = vi.hoisted(() => ({
   useApplicationBootstrapMock: vi.fn(),
+  retryMock: vi.fn(),
 }))
 
 vi.mock('../../../src/app/initialization/use-application-bootstrap', () => ({
@@ -18,11 +20,13 @@ vi.mock('../../../src/app/initialization/use-application-bootstrap', () => ({
 const currentYear = new Date().getFullYear()
 
 function setBootstrapState(state: ApplicationBootstrapState): void {
-  useApplicationBootstrapMock.mockReturnValue(state)
+  useApplicationBootstrapMock.mockReturnValue({ state, retry: retryMock })
 }
 
 beforeEach(() => {
   useApplicationBootstrapMock.mockReset()
+  retryMock.mockReset()
+  window.history.pushState(null, '', '/')
 })
 
 afterEach(() => {
@@ -114,7 +118,7 @@ describe('App — états de démarrage', () => {
     expect(screen.getByText('Aucune reprise ni écriture n’est lancée automatiquement.')).toBeTruthy()
   })
 
-  it('affiche l’état prêt avec un budget pour l’année courante', () => {
+  it('affiche le shell et l’accueil quand l’état est prêt avec un budget', () => {
     setBootstrapState({
       status: 'ready',
       settings: {
@@ -140,13 +144,15 @@ describe('App — états de démarrage', () => {
 
     render(<App />)
 
-    expect(screen.getByRole('heading', { name: 'Application initialisée' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Accueil' })).toBeTruthy()
+    expect(screen.getAllByRole('navigation', { name: 'Navigation principale' })).toHaveLength(2)
+    expect(screen.queryByRole('heading', { name: 'Application initialisée' })).toBeNull()
     expect(
-      screen.getByText('Les données locales sont prêtes pour l’année sélectionnée.'),
-    ).toBeTruthy()
+      screen.queryByText('Les données locales sont prêtes pour l’année sélectionnée.'),
+    ).toBeNull()
   })
 
-  it('affiche l’état prêt et signale l’absence de budget pour l’année courante', () => {
+  it('affiche le shell et l’accueil quand l’état est prêt sans budget pour l’année courante', () => {
     setBootstrapState({
       status: 'ready',
       settings: {
@@ -165,8 +171,13 @@ describe('App — états de démarrage', () => {
 
     render(<App />)
 
-    expect(screen.getByRole('heading', { name: 'Application initialisée' })).toBeTruthy()
-    expect(screen.getByText(`Aucun budget n’est disponible pour ${currentYear}. Les budgets des autres années restent conservés.`)).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Accueil' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'Application initialisée' })).toBeNull()
+    expect(
+      screen.queryByText(
+        `Aucun budget n’est disponible pour ${currentYear}. Les budgets des autres années restent conservés.`,
+      ),
+    ).toBeNull()
   })
 
   it('annonce les données invalides sans afficher leurs détails', () => {
@@ -204,6 +215,21 @@ describe('App — états de démarrage', () => {
     expect(screen.queryByText(/Error|stack/i)).toBeNull()
   })
 
+  it('propose Réessayer sur l’erreur technique et appelle la reprise au clic', async () => {
+    const user = userEvent.setup()
+    setBootstrapState({
+      status: 'error',
+      source: 'bootstrap',
+      message: 'FinPrêt n’a pas pu démarrer. Réessayez plus tard.',
+    })
+
+    render(<App />)
+
+    await user.click(screen.getByRole('button', { name: 'Réessayer' }))
+
+    expect(retryMock).toHaveBeenCalledTimes(1)
+  })
+
   it('fournit un lien d’évitement vers le contenu principal sans lien de marque redondant', () => {
     setBootstrapState({ status: 'loading' })
 
@@ -218,7 +244,7 @@ describe('App — états de démarrage', () => {
     expect(main.getAttribute('tabindex')).toBe('-1')
   })
 
-  it('conserve une région aria-live="polite" stable lors du passage de loading à ready sans déplacer le focus', () => {
+  it('passe du chargement au shell sans déplacer le focus', () => {
     setBootstrapState({ status: 'loading' })
 
     const { rerender } = render(<App />)
@@ -249,12 +275,8 @@ describe('App — états de démarrage', () => {
 
     rerender(<App />)
 
-    const updatedStatusRegion = screen.getByRole('status')
-    expect(updatedStatusRegion).toBe(statusRegion)
-    expect(updatedStatusRegion.getAttribute('aria-live')).toBe('polite')
-    expect(updatedStatusRegion.getAttribute('aria-busy')).toBe('false')
-    expect(main.getAttribute('aria-busy')).toBe('false')
-    expect(screen.getByRole('heading', { name: 'Application initialisée' })).toBeTruthy()
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.getByRole('heading', { name: 'Accueil' })).toBeTruthy()
     expect(document.activeElement).toBe(initialFocus)
   })
 
